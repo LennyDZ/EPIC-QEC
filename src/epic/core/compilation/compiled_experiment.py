@@ -41,7 +41,11 @@ class CompiledExperiment(BaseModel):
 
     def _format_detector_line(self, detector: Detector) -> str:
         """Build the Stim line for a detector and its measurement references."""
-        rec_terms = [self._measurement_to_rec_term(m) for m in detector.measurements]
+        measurements = sorted(
+            detector.measurements,
+            key=lambda m: self.measurement_to_index.get(m, -1),
+        )
+        rec_terms = [self._measurement_to_rec_term(m) for m in measurements]
         if detector.coordinates:
             coords = ", ".join(str(c) for c in detector.coordinates)
             return f"DETECTOR({coords}) {' '.join(rec_terms)} # {detector.tag}"

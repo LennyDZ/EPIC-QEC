@@ -21,18 +21,15 @@ class QuantumMemory(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_size(cls, model):
-        if model.size_limit == -1:
-            return model
-        else:
-            model.size = model.size_limit
-            model._existing_qubits.update(
-                PhysicalQubit(integer_index=i) for i in range(model.size_limit)
-            )
-            model._free_qubits.update(
-                PhysicalQubit(integer_index=i) for i in range(model.size_limit)
-            )
-            return model
+    def validate_size(self):
+        if self.size_limit == -1:
+            return self
+        self.size = self.size_limit
+        # Same objects in both pools: PhysicalQubit equality is by UUID.
+        qubits = [PhysicalQubit(integer_index=i) for i in range(self.size_limit)]
+        self._existing_qubits.update(qubits)
+        self._free_qubits.update(qubits)
+        return self
 
     _existing_qubits: set[PhysicalQubit] = PrivateAttr(default_factory=set)
     _free_qubits: set[PhysicalQubit] = PrivateAttr(default_factory=set)
@@ -95,6 +92,12 @@ class QuantumMemory(BaseModel):
             self._node_allocation[first],
         )
 
+    def _pop_free_qubit(self) -> PhysicalQubit:
+        """Take the free qubit with the lowest index, so allocation is reproducible."""
+        qubit = min(self._free_qubits, key=lambda q: q.integer_index)
+        self._free_qubits.remove(qubit)
+        return qubit
+
     def allocate_qubits_to_node(
         self, nodes: VariableNode | Sequence[VariableNode]
     ) -> list[PhysicalQubit]:
@@ -119,7 +122,7 @@ class QuantumMemory(BaseModel):
             self.size += new_slots
 
         for qid in nodes:
-            slot = self._free_qubits.pop()
+            slot = self._pop_free_qubit()
             self._node_allocation[qid] = slot
             self._physical_qubit_allocation[slot] = qid
         return [self._node_allocation[qid] for qid in nodes]
@@ -158,7 +161,7 @@ class QuantumMemory(BaseModel):
 
         locked_qubits = list()
         for _ in range(n):
-            q = self._free_qubits.pop()
+            q = self._pop_free_qubit()
             locked_qubits.append(q)
 
         return locked_qubits

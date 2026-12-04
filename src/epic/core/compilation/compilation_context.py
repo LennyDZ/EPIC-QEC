@@ -11,7 +11,7 @@ import warnings
 from .compiled_experiment import CompiledExperiment
 from .measurement_record import MeasurementRecord
 from .quantum_memory import QuantumMemory
-from ..data_structure import TannerNode, QuantumProgram, QProgOperation
+from ..data_structure import TannerNode, QuantumProgram, QProgOperation, sorted_nodes
 from ..qec_object import (
     LogicalOperator,
     LogicalQubit,
@@ -186,7 +186,7 @@ class CompilationContext:
                 self._uuid_memory[op.id] = op
                 self._operator_to_qubit[op.id] = qubit.id
         physical_qubits = self.quantum_memory.allocate_qubits_to_node(
-            nodes=list(code_copy.tanner_graph.variable_nodes)
+            nodes=sorted_nodes(code_copy.tanner_graph.variable_nodes)
         )
         return physical_qubits
 

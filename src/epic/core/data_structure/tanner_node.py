@@ -1,4 +1,5 @@
-from typing import Tuple
+import re
+from typing import Iterable, List, Tuple, TypeVar
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -48,3 +49,28 @@ class CheckNode(TannerNode):
     def pauli_type(self) -> PauliChar | None:
         """Return the Pauli basis enforced by this check node, if any."""
         return self.check_type
+
+
+_NodeT = TypeVar("_NodeT", bound=TannerNode)
+
+
+def node_sort_key(node: TannerNode) -> tuple:
+    """Reproducible sort key for a Tanner node (tag, then coordinates, then id)."""
+    # Natural sort on the tag ("v_2" < "v_10"); each part is tagged so ints and
+    # strings never get compared with each other.
+    tag_key = tuple(
+        (0, int(part), "") if part.isdigit() else (1, 0, part)
+        for part in re.split(r"(\d+)", node.tag)
+        if part
+    )
+    return (tag_key, node.coordinates or (), str(node.id))
+
+
+def sorted_nodes(nodes: Iterable[_NodeT]) -> List[_NodeT]:
+    """Return Tanner nodes in a reproducible order.
+
+    Nodes are hashed by a random UUID, so iterating over a set of nodes gives a
+    different order on every run. Use this before zipping nodes with physical
+    qubits or building a schedule, so compiled circuits are reproducible.
+    """
+    return sorted(nodes, key=node_sort_key)

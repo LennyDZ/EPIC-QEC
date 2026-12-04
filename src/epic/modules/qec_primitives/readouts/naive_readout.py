@@ -2,7 +2,7 @@ from typing import Dict, List, Tuple
 from uuid import UUID
 
 from epic.core.compilation.measurement_record import MeasurementRecordView
-from epic.core.data_structure import PauliChar, QProgOperation, QuantumProgram
+from epic.core.data_structure import PauliChar, QProgOperation, QuantumProgram, sorted_nodes
 from epic.core.qec_object import (
     Detector,
     Measurement,
@@ -36,7 +36,7 @@ class NaiveReadout(PrimitiveImplementation[Readout]):
             else NodeKnowledge.MZ
         )
 
-        for node in instruction.target.variable_nodes:
+        for node in sorted_nodes(instruction.target.variable_nodes):
             new_m = Measurement(
                 node_id=node.id,
                 parent_gadget_id=parent_gadget_id,
@@ -90,7 +90,7 @@ class NaiveReadout(PrimitiveImplementation[Readout]):
                         f"Unexpected port state {var_port} for variable node {v.tag}"
                     )
 
-        for c in checks_stable_with_measured_vars:
+        for c in sorted_nodes(checks_stable_with_measured_vars):
             relatives = det_graph_port[c].connected_nodes
 
             if all(v in instruction.target.variable_nodes for v in relatives):

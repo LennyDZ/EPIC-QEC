@@ -6,7 +6,7 @@ from pydantic import Field
 
 from epic.core.compilation.measurement_record import MeasurementRecordView
 from epic.core.compilation.quantum_memory import QuantumMemory
-from epic.core.data_structure.tanner_node import CheckNode, TannerNode, VariableNode
+from epic.core.data_structure.tanner_node import CheckNode, TannerNode, VariableNode, sorted_nodes
 from epic.core.language.qec_gadget import CodeGadget
 from epic.core.qec_object.logical_operator import LogicalOperatorUpdate
 from epic.core.qec_object.observable import Observable
@@ -105,7 +105,7 @@ class AutQecTransversal(CodeGadget):
         ) + list(anc_for_syndrome)
 
         anc_for_syndrome_map = {
-            n: q for n, q in zip(code.tanner_graph.check_nodes, anc_for_syndrome)
+            n: q for n, q in zip(sorted_nodes(code.tanner_graph.check_nodes), anc_for_syndrome)
         }
 
         s = ExtractSyndrome(

@@ -3,7 +3,7 @@ from uuid import UUID
 import warnings
 from debug.warnings import EmptyInputWarning
 from epic.core.compilation.measurement_record import MeasurementRecordView
-from epic.core.data_structure import TannerNode, VariableNode, QuantumProgram, QProgOperation
+from epic.core.data_structure import TannerNode, VariableNode, QuantumProgram, QProgOperation, node_sort_key
 from epic.core.qec_object import Detector, Measurement, DetectorGraphPort, NodeKnowledge
 
 from epic.core.qec_object.detector import QubitPortState
@@ -16,11 +16,11 @@ class SimpleGateApplication(PrimitiveImplementation[ApplyGate]):
     @staticmethod
     def _sanitize_target_nodes(
         target_nodes: Union[Set[TannerNode], Set[Tuple[TannerNode, ...]]],
-    ) -> Set[Tuple[VariableNode, ...]]:
-        """Normalize targets to a set of tuples and validate homogeneous tuple sizes."""
+    ) -> List[Tuple[VariableNode, ...]]:
+        """Normalize targets to a sorted list of unique tuples and validate homogeneous tuple sizes."""
         if not target_nodes:
             warnings.warn(EmptyInputWarning())
-            return set()
+            return []
 
         first = next(iter(target_nodes))
 
@@ -37,14 +37,23 @@ class SimpleGateApplication(PrimitiveImplementation[ApplyGate]):
                     "target_nodes must contain tuples with the same length."
                 )
 
-            return sanitized_targets
+            return SimpleGateApplication._sorted_groups(sanitized_targets)
 
         if any(isinstance(item, tuple) for item in target_nodes):
             raise ValueError(
                 "target_nodes must be either a set of VariableNode or a set of tuple[VariableNode, ...]."
             )
 
-        return {(cast(VariableNode, node),) for node in target_nodes}
+        return SimpleGateApplication._sorted_groups(
+            {(cast(VariableNode, node),) for node in target_nodes}
+        )
+
+    @staticmethod
+    def _sorted_groups(
+        groups: Set[Tuple[VariableNode, ...]],
+    ) -> List[Tuple[VariableNode, ...]]:
+        # Sets of nodes iterate in a random (UUID-hash) order; sort for reproducible circuits.
+        return sorted(groups, key=lambda group: tuple(node_sort_key(n) for n in group))
 
     def compile(
         self,

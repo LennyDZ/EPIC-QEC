@@ -5,7 +5,6 @@ import warnings
 
 from debug.warnings import CodeBelowDistanceWarning
 from epic.core.data_structure.quantum_program import ProgramQubit, QProgOperation
-from epic.core.visualization.quantum_program_vis import QuantumProgramVisualizer
 
 from ..qec_object import LogicalQubit, StabilizerCode, Observable, LogicalOperatorUpdate
 from ..language import QECGadget, AllocCode, CodeGadget, FreeCode, LogicGadget
@@ -72,6 +71,9 @@ class QECCompiler:
                     targets=[qubits[q] for q in gadget.targets],
                     implementation=gadget
                 ))
+            elif isinstance(gadget, CodeGadget):
+                # One operation spanning every logical qubit of every target patch,
+                # so a multi-patch gadget is compiled exactly once.
                 program.add_operation(
                     QProgOperation(
                         name=gadget.tag,
@@ -143,6 +145,11 @@ class QECCompiler:
             )
 
         if log_path is not None:
+            # matplotlib is an optional dependency: only import it when a report is requested.
+            from epic.core.visualization.quantum_program_vis import (
+                QuantumProgramVisualizer,
+            )
+
             image_path = log_path.parent / f"{log_path.stem}_input_program.png"
             QuantumProgramVisualizer.visualize(
                 program,

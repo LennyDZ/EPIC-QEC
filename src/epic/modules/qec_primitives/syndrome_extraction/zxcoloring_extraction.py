@@ -29,8 +29,9 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
     """
 
     @staticmethod
-    def _color_edges(edges: set[TannerEdge]) -> Tuple[Dict[TannerEdge, int], int]:
+    def _color_edges(edges: List[TannerEdge]) -> Tuple[Dict[TannerEdge, int], int]:
         # Greedily assign each edge to the first layer where neither endpoint is used.
+        # `edges` must be given in a deterministic order: the schedule depends on it.
         coloring: Dict[TannerEdge, int] = {}
         used_colors_by_node: Dict[TannerNode, set[int]] = {}
         max_color = -1
@@ -82,14 +83,22 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         node_to_qubit = {**checks_qubits, **data_qubits}
 
+        # Tanner nodes are keyed by random UUIDs, so set iteration order changes from
+        # run to run. Sort by physical qubit index to make the schedule reproducible.
+        def _edge_key(edge: TannerEdge) -> Tuple[int, int]:
+            return (
+                node_to_qubit[edge.check_node].integer_index,
+                node_to_qubit[edge.variable_node].integer_index,
+            )
+
         for qubit in node_to_qubit.values():
             program.add_qubit(qubit)
 
         # Separate X and Z edges
         tanner = instruction.target
-        x_edges = set()
-        z_edges = set()
-        for edge in tanner.edges:
+        x_edges: List[TannerEdge] = []
+        z_edges: List[TannerEdge] = []
+        for edge in sorted(tanner.edges, key=_edge_key):
             if edge.check_node.check_type is None:
                 raise ValueError(
                     f"Check node {edge.check_node} does not have a check type. The Tanner Graph may not be CSS."
@@ -98,12 +107,12 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
                 edge.check_node.check_type == PauliChar.X
                 or edge.pauli_checked == PauliChar.X
             ):
-                x_edges.add(edge)
+                x_edges.append(edge)
             elif (
                 edge.check_node.check_type == PauliChar.Z
                 or edge.pauli_checked == PauliChar.Z
             ):
-                z_edges.add(edge)
+                z_edges.append(edge)
             else:
                 raise ValueError(
                     f"Edge {edge} is not properly labeled as X or Z. Check the Tanner graph."
@@ -111,7 +120,9 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         # Reset ancilla qubits
         check_nodes = instruction.target.check_nodes
-        ordered_checks = list(check_nodes)
+        ordered_checks = sorted(
+            check_nodes, key=lambda check: node_to_qubit[check].integer_index
+        )
         x_checks = [
             check for check in ordered_checks if check.check_type == PauliChar.X
         ]
