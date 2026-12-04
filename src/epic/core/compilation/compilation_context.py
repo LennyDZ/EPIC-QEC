@@ -185,6 +185,12 @@ class CompilationContext:
             for op in [qubit.logical_x, qubit.logical_z]:
                 self._uuid_memory[op.id] = op
                 self._operator_to_qubit[op.id] = qubit.id
+        # Sorted so each data node gets the same physical qubit index on every run
+        # (variable_nodes is a set keyed by random UUIDs). On its own this only
+        # relabels qubits, but ZXColoringExtraction orders edges by qubit index
+        # before its greedy coloring, so without it the CNOT schedule (and possibly
+        # the circuit distance) would change between runs. It also keeps qubit
+        # numbers stable, so Stim outputs can be diffed.
         physical_qubits = self.quantum_memory.allocate_qubits_to_node(
             nodes=sorted_nodes(code_copy.tanner_graph.variable_nodes)
         )
