@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+import heapq
+from collections.abc import Iterable, Sequence
 from types import MappingProxyType
 from typing import Set
 from uuid import UUID
@@ -6,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from ..data_structure import VariableNode, PhysicalQubit
+from ..reproducibility import is_reproducible
 
 
 class QuantumMemory(BaseModel):
@@ -21,18 +23,14 @@ class QuantumMemory(BaseModel):
     )
 
     @model_validator(mode="after")
-    def validate_size(cls, model):
-        if model.size_limit == -1:
-            return model
-        else:
-            model.size = model.size_limit
-            model._existing_qubits.update(
-                PhysicalQubit(integer_index=i) for i in range(model.size_limit)
-            )
-            model._free_qubits.update(
-                PhysicalQubit(integer_index=i) for i in range(model.size_limit)
-            )
-            return model
+    def validate_size(self):
+        if self.size_limit == -1:
+            return self
+        self.size = self.size_limit
+        # Same objects in both pools: PhysicalQubit equality is by UUID.
+        qubits = [PhysicalQubit(integer_index=i) for i in range(self.size_limit)]
+        self._create_qubits(qubits)
+        return self
 
     _existing_qubits: set[PhysicalQubit] = PrivateAttr(default_factory=set)
     _free_qubits: set[PhysicalQubit] = PrivateAttr(default_factory=set)
@@ -45,6 +43,27 @@ class QuantumMemory(BaseModel):
     )
 
     _qubits_locked: dict[PhysicalQubit, UUID] = PrivateAttr(default_factory=dict)
+
+    # Free pool: the set gives O(1) membership/add/remove. In reproducible mode a
+    # lazy min-heap of indices also gives the lowest free index in O(log n);
+    # entries for qubits that were taken in the meantime are skipped on pop.
+    _qubit_by_index: dict[int, PhysicalQubit] = PrivateAttr(default_factory=dict)
+    _free_heap: list[int] = PrivateAttr(default_factory=list)
+
+    def _create_qubits(self, qubits: Iterable[PhysicalQubit]) -> None:
+        """Register new physical qubits as existing and free."""
+        qubits = list(qubits)
+        self._existing_qubits.update(qubits)
+        for q in qubits:
+            self._qubit_by_index[q.integer_index] = q
+        self._add_free(qubits)
+
+    def _add_free(self, qubits: Iterable[PhysicalQubit]) -> None:
+        """Return qubits to the free pool."""
+        for q in qubits:
+            self._free_qubits.add(q)
+            if is_reproducible():
+                heapq.heappush(self._free_heap, q.integer_index)
 
     @property
     def slots(self) -> tuple[PhysicalQubit, ...]:
@@ -95,6 +114,25 @@ class QuantumMemory(BaseModel):
             self._node_allocation[first],
         )
 
+    def _pop_free_qubit(self) -> PhysicalQubit:
+        """Take a free qubit.
+
+        Reproducible mode: the lowest free index, O(log n) amortized via the heap.
+        Otherwise: any free qubit, O(1) (``set.pop``, order depends on hashing).
+        """
+        if not is_reproducible():
+            return self._free_qubits.pop()
+        while self._free_heap:
+            qubit = self._qubit_by_index[heapq.heappop(self._free_heap)]
+            if qubit in self._free_qubits:  # skip stale entries
+                self._free_qubits.remove(qubit)
+                return qubit
+        if not self._free_qubits:
+            raise RuntimeError("No free physical qubit left.")
+        # Qubits were freed while reproducible mode was off: rebuild the heap once.
+        self._free_heap = sorted(q.integer_index for q in self._free_qubits)
+        return self._pop_free_qubit()
+
     def allocate_qubits_to_node(
         self, nodes: VariableNode | Sequence[VariableNode]
     ) -> list[PhysicalQubit]:
@@ -110,16 +148,11 @@ class QuantumMemory(BaseModel):
                 )
             new_slots = len(nodes) - len(self._free_qubits)
             new_qubits = [PhysicalQubit(integer_index=i) for i in range(self.size, self.size + new_slots)]
-            self._existing_qubits.update(
-                new_qubits
-            )
-            self._free_qubits.update(
-                new_qubits
-            )
+            self._create_qubits(new_qubits)
             self.size += new_slots
 
         for qid in nodes:
-            slot = self._free_qubits.pop()
+            slot = self._pop_free_qubit()
             self._node_allocation[qid] = slot
             self._physical_qubit_allocation[slot] = qid
         return [self._node_allocation[qid] for qid in nodes]
@@ -135,7 +168,7 @@ class QuantumMemory(BaseModel):
                 )
             pqb = self._node_allocation.pop(qid)
             self._physical_qubit_allocation.pop(pqb)
-            self._free_qubits.add(pqb)
+            self._add_free([pqb])
         return None
 
     def get_ancilla_qubits(self, n: int, requestor_id: UUID) -> list[PhysicalQubit]:
@@ -144,12 +177,7 @@ class QuantumMemory(BaseModel):
             if self.size_limit == -1:
                 new_slots = n - len(self._free_qubits)
                 new_qubits = [PhysicalQubit(integer_index=i) for i in range(self.size, self.size + new_slots)]
-                self._existing_qubits.update(
-                    new_qubits
-                )
-                self._free_qubits.update(
-                    new_qubits
-                )
+                self._create_qubits(new_qubits)
                 self.size += new_slots
             else:
                 raise RuntimeError(
@@ -158,7 +186,7 @@ class QuantumMemory(BaseModel):
 
         locked_qubits = list()
         for _ in range(n):
-            q = self._free_qubits.pop()
+            q = self._pop_free_qubit()
             locked_qubits.append(q)
 
         return locked_qubits
@@ -201,4 +229,4 @@ class QuantumMemory(BaseModel):
             del self._qubits_locked[q]
 
             if q not in self._physical_qubit_allocation:
-                self._free_qubits.add(q)
+                self._add_free([q])

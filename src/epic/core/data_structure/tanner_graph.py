@@ -5,7 +5,7 @@ from typing import Dict, List, Set, Tuple
 from pydantic import BaseModel, Field, field_validator, model_validator
 from scipy.sparse import csr_matrix
 
-from .tanner_node import TannerNode, VariableNode, CheckNode
+from .tanner_node import TannerNode, VariableNode, CheckNode, nodes_in_creation_order
 from .pauli import PauliChar
 
 
@@ -169,8 +169,13 @@ class TannerGraph(BaseModel):
             Tuple[csr_matrix, List[VariableNode], List[CheckNode]]: The parity-check matrix in CSR format,
             list of variable nodes, and list of check nodes. The list are in the same order as the matrix rows and columns.
         """
-        var_node_list = list(self.variable_nodes)
-        check_node_list = list(self.check_nodes)
+        # Rows/columns follow node creation order, i.e. the order of the input
+        # matrices (CSSCode.from_css_pcm creates v_0..v_{n-1}, then checks row by
+        # row), so column j is qubit j as given. This is done in every mode: it is
+        # cached (one O(k log k) sort per graph), and with list(set) the order was
+        # random, which also made the PPM byproduct correction differ between runs.
+        var_node_list = nodes_in_creation_order(self.variable_nodes)
+        check_node_list = nodes_in_creation_order(self.check_nodes)
         # Map variable node to index
         var_node_index = {node.id: idx for idx, node in enumerate(var_node_list)}
         n_var = len(var_node_list)

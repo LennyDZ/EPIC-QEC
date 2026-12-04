@@ -5,7 +5,6 @@ import warnings
 
 from debug.warnings import CodeBelowDistanceWarning
 from epic.core.data_structure.quantum_program import ProgramQubit, QProgOperation
-from epic.core.visualization.quantum_program_vis import QuantumProgramVisualizer
 
 from ..qec_object import LogicalQubit, StabilizerCode, Observable, LogicalOperatorUpdate
 from ..language import QECGadget, AllocCode, CodeGadget, FreeCode, LogicGadget
@@ -14,6 +13,7 @@ from ..qec_primitives import PrimitiveCompiler
 
 from .compiled_experiment import CompiledExperiment
 from .compilation_context import CompilationContext
+from ..reproducibility import reproducible
 
 
 
@@ -25,12 +25,21 @@ class QECCompiler:
 
         Args:
             config: Compiler configuration, including primitive implementation mapping
-                and target distance requirements.
+                and target distance requirements. Optional keys:
+
+                - ``"objective_distance"`` (int, default 0)
+                - ``"physical_qubits_limit"`` (int, default -1 = unbounded)
+                - ``"reproducible"`` (bool, default True): compile the same program
+                  to the same circuit on every run. Set to False to skip the
+                  ordering work (a little faster; each run may give a different,
+                  equally valid circuit). See ``docs/reproducibility.md``.
         """
         self.config = config
         self.distance = self.config.get("objective_distance", 0)
         self.quantum_memory_limit = self.config.get("physical_qubits_limit", -1)
-        self.ctx = CompilationContext(memory_size=self.quantum_memory_limit)
+        self.reproducible: bool = bool(self.config.get("reproducible", True))
+        with reproducible(self.reproducible):
+            self.ctx = CompilationContext(memory_size=self.quantum_memory_limit)
         self.primitive_compiler = PrimitiveCompiler(config=config)
 
     def _visualize_util(self):
@@ -72,6 +81,9 @@ class QECCompiler:
                     targets=[qubits[q] for q in gadget.targets],
                     implementation=gadget
                 ))
+            elif isinstance(gadget, CodeGadget):
+                # One operation spanning every logical qubit of every target patch,
+                # so a multi-patch gadget is compiled exactly once.
                 program.add_operation(
                     QProgOperation(
                         name=gadget.tag,
@@ -94,6 +106,27 @@ class QECCompiler:
         return program
 
     def compile(
+        self,
+        program: QuantumProgram | List[QECGadget],
+        visual_output_path: str | Path | None = None,
+        show_progress: bool = False,
+        log_output_path: str | Path | None = None,
+    ) -> CompiledExperiment:
+        """Compile a QEC program into a concrete experiment description.
+
+        Runs in reproducible mode unless the config sets ``"reproducible": False``
+        (see ``epic.core.reproducibility``). Arguments are documented on
+        :meth:`_compile`.
+        """
+        with reproducible(self.reproducible):
+            return self._compile(
+                program,
+                visual_output_path=visual_output_path,
+                show_progress=show_progress,
+                log_output_path=log_output_path,
+            )
+
+    def _compile(
         self,
         program: QuantumProgram | List[QECGadget],
         visual_output_path: str | Path | None = None,
@@ -143,6 +176,11 @@ class QECCompiler:
             )
 
         if log_path is not None:
+            # matplotlib is an optional dependency: only import it when a report is requested.
+            from epic.core.visualization.quantum_program_vis import (
+                QuantumProgramVisualizer,
+            )
+
             image_path = log_path.parent / f"{log_path.stem}_input_program.png"
             QuantumProgramVisualizer.visualize(
                 program,
