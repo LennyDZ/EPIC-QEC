@@ -120,9 +120,7 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         # Reset ancilla qubits
         check_nodes = instruction.target.check_nodes
-        ordered_checks = sorted(
-            check_nodes, key=lambda check: node_to_qubit[check].integer_index
-        )
+        ordered_checks = list(check_nodes)
         x_checks = [
             check for check in ordered_checks if check.check_type == PauliChar.X
         ]

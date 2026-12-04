@@ -26,3 +26,15 @@ docs/example_notebooks/scratch/
 
 # Superseded local copy of the compiler (not part of the package)
 src/epic/core/compilation/qec_compiler_old.py
+
+# Generated figures, circuits and results (notebook outputs). Add a `!path`
+# exception here for any figure that should be committed on purpose.
+*.png
+*.pdf
+*.stim
+*.csv
+*.npy
+*.pkl
+
+# Untitled scratch notebooks
+Untitled*.ipynb
