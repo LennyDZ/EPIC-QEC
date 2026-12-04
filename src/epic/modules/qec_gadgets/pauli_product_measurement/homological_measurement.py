@@ -12,6 +12,7 @@ from pydantic import Field
 
 from epic.core.data_structure.physical_qubit import PhysicalQubit
 from epic.core.compilation.quantum_memory import QuantumMemory
+from epic.core.reproducibility import is_reproducible
 from epic.core.data_structure import (
     sorted_nodes,
     PauliChar,
@@ -40,14 +41,34 @@ class HomologicalMeasurement(PPM):
     Pauli product measurement on any qldpc code.
 
     Ref: DOI: 10.1103/PhysRevX.15.021088
+
+    The ancilla system is built with a random search (``delta0``, Algorithm 2 of
+    the paper), so the gadget takes a ``seed``:
+
+    - ``seed=<int>``: always use this seed. Different seeds give different (valid)
+      ancilla systems, and the same seed gives the same one on every run.
+    - ``seed=None`` (default): seed 0 in reproducible mode (the compiler default),
+      fresh OS entropy when the compiler runs with ``{"reproducible": False}``.
+
+    Example: ``HomologicalMeasurement(targets=["q0", "anc"], product_to_measure=..., seed=7)``.
+    See docs/reproducibility.md.
     """
 
     tag: str = Field(default="homological_measurement", frozen=True)
-    seed: int = Field(
-        default=0,
+    seed: int | None = Field(
+        default=None,
         frozen=True,
-        description="Seed for the random search of delta0, so compilation is reproducible.",
+        description=(
+            "Seed for the random search of delta0. None: 0 in reproducible mode, "
+            "fresh entropy otherwise."
+        ),
     )
+
+    def _rng(self) -> np.random.Generator:
+        """Random generator for the ancilla-system search (see the class docstring)."""
+        if self.seed is not None:
+            return np.random.default_rng(self.seed)
+        return np.random.default_rng(0 if is_reproducible() else None)
 
     @staticmethod
     def _greedy_to_cheeger_of_one(matrix: np.ndarray) -> np.ndarray:
@@ -148,7 +169,8 @@ class HomologicalMeasurement(PPM):
             H_d: The H_d matrix.
             f0: The f0 matrix.
             num_random_samples: The number of random samples to try.
-            rng: Random generator; defaults to a generator seeded with 0.
+            rng: Random generator (from ``HomologicalMeasurement._rng``); defaults
+                to a generator seeded with 0.
 
         Returns:
             The modified delta1 matrix with low-weight delta zero.
@@ -511,7 +533,7 @@ class HomologicalMeasurement(PPM):
         ]
 
         ancilla_system, connecting_edges = self._build_cone_code(
-            codes, lop_involved, ptype, rng=np.random.default_rng(self.seed)  # type: ignore
+            codes, lop_involved, ptype, rng=self._rng()  # type: ignore
         )
 
         cone_system = ancilla_system.connect_to(

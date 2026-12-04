@@ -16,7 +16,7 @@ CONFIG = {
 }
 
 
-def _rsc_cnot(d: int) -> stim.Circuit:
+def _rsc_cnot(d: int, reproducible: bool = True) -> stim.Circuit:
     codes = [RotatedSurfaceCode.from_distance(distance=d, system_coordinate=xy) for xy in [(0, 0), (0, 1), (1, 0)]]
     prog = [
         AllocCode(target_code=codes[0], code_varname="ancilla_patch", logical_qubits_varnames=["ancilla"]),
@@ -31,7 +31,7 @@ def _rsc_cnot(d: int) -> stim.Circuit:
         ReadoutCode(targets=["ancilla_patch"], tag="LZ_ancilla"),
         ReadoutCode(targets=["target_patch"], tag="LZ_target"),
     ]
-    ce = QECCompiler({**CONFIG, "objective_distance": d}).compile(prog)
+    ce = QECCompiler({**CONFIG, "objective_distance": d, "reproducible": reproducible}).compile(prog)
     p = 1e-3
     nm = StimLikeNoiseModel.from_stim_like_probabilities(
         after_clifford_depolarization=p, after_reset_flip_probability=p, before_measure_flip_probability=p)
@@ -55,8 +55,10 @@ def min_weight_le2(circ: stim.Circuit):
     return 2 if any(len(o) > 1 for o in sig.values()) else None
 
 
+@pytest.mark.parametrize("reproducible", [True, False])
 @pytest.mark.parametrize("d", [3, 5])
-def test_rsc_cnot_list_program_keeps_distance(d):
-    circ = _rsc_cnot(d)
+def test_rsc_cnot_list_program_keeps_distance(d, reproducible):
+    # Both modes must give a correct circuit; only reproducibility differs.
+    circ = _rsc_cnot(d, reproducible)
     assert min_weight_le2(circ) is None
     assert len(circ.shortest_graphlike_error()) == d

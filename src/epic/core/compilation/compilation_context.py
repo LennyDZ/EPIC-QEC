@@ -12,6 +12,7 @@ from .compiled_experiment import CompiledExperiment
 from .measurement_record import MeasurementRecord
 from .quantum_memory import QuantumMemory
 from ..data_structure import TannerNode, QuantumProgram, QProgOperation, sorted_nodes
+from ..reproducibility import is_reproducible
 from ..qec_object import (
     LogicalOperator,
     LogicalQubit,
@@ -90,6 +91,7 @@ class CompilationContext:
             program=self._output_program,
             detectors=self._detectors,
             observables=[self._uuid_memory[obs_id] for obs_id in self._observables],
+            reproducible=is_reproducible(),
         )
 
     def _resolve_measurement(self, measurement: Measurement) -> Measurement:
@@ -185,12 +187,14 @@ class CompilationContext:
             for op in [qubit.logical_x, qubit.logical_z]:
                 self._uuid_memory[op.id] = op
                 self._operator_to_qubit[op.id] = qubit.id
-        # Sorted so each data node gets the same physical qubit index on every run
-        # (variable_nodes is a set keyed by random UUIDs). On its own this only
-        # relabels qubits, but ZXColoringExtraction orders edges by qubit index
-        # before its greedy coloring, so without it the CNOT schedule (and possibly
-        # the circuit distance) would change between runs. It also keeps qubit
-        # numbers stable, so Stim outputs can be diffed.
+        # In reproducible mode, nodes are taken in creation order so each data node
+        # gets the same physical qubit index on every run (variable_nodes is a set,
+        # iterated in hash order). On its own this only relabels qubits, but
+        # ZXColoringExtraction orders edges by qubit index before its greedy
+        # coloring, so without it the CNOT schedule (and possibly the circuit
+        # distance) would change between runs. It also keeps qubit numbers stable,
+        # so Stim outputs can be diffed. In fast mode sorted_nodes is a no-op.
+        # See docs/reproducibility.md.
         physical_qubits = self.quantum_memory.allocate_qubits_to_node(
             nodes=sorted_nodes(code_copy.tanner_graph.variable_nodes)
         )
