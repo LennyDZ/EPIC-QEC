@@ -5,7 +5,8 @@ from uuid import UUID
 from pydantic import Field
 
 from epic.core.compilation import MeasurementRecordView, QuantumMemory
-from epic.core.data_structure import PauliEigenState, TannerNode, PhysicalQubit, sorted_nodes
+from epic.core.data_structure import PauliEigenState, TannerNode, PhysicalQubit
+from epic.core.reproducibility import sorted_nodes
 from epic.core.language import CodeGadget
 from epic.core.qec_object import LogicalOperatorUpdate, Observable, StabilizerCode
 from epic.core.qec_primitives.interfaces import ApplyGate, QECPrimitive

@@ -5,7 +5,8 @@ from pydantic import Field, field_validator
 from epic.core.compilation.quantum_memory import QuantumMemory
 from epic.core.data_structure.pauli import PauliChar
 from epic.core.data_structure.tanner_graph import TannerEdge, TannerGraph
-from epic.core.data_structure.tanner_node import CheckNode, VariableNode, sorted_nodes
+from epic.core.data_structure.tanner_node import CheckNode, VariableNode
+from epic.core.reproducibility import sorted_nodes
 from epic.core.data_structure.graph_algorithm import GraphAlgorithm as ga
 from epic.core.qec_object.logical_operator import LogicalOperatorUpdate
 from epic.core.qec_object.logical_qubit import LogicalQubit

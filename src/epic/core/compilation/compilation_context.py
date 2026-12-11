@@ -11,7 +11,8 @@ import warnings
 from .compiled_experiment import CompiledExperiment
 from .measurement_record import MeasurementRecord
 from .quantum_memory import QuantumMemory
-from ..data_structure import TannerNode, QuantumProgram, QProgOperation, sorted_nodes
+from ..data_structure import TannerNode, QuantumProgram, QProgOperation
+from ..reproducibility import sorted_nodes
 from ..reproducibility import is_reproducible
 from ..qec_object import (
     LogicalOperator,

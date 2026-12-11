@@ -122,16 +122,24 @@ class QuantumMemory(BaseModel):
         """
         if not is_reproducible():
             return self._free_qubits.pop()
-        while self._free_heap:
-            qubit = self._qubit_by_index[heapq.heappop(self._free_heap)]
-            if qubit in self._free_qubits:  # skip stale entries
-                self._free_qubits.remove(qubit)
-                return qubit
         if not self._free_qubits:
             raise RuntimeError("No free physical qubit left.")
-        # Qubits were freed while reproducible mode was off: rebuild the heap once.
-        self._free_heap = sorted(q.integer_index for q in self._free_qubits)
-        return self._pop_free_qubit()
+
+        # The heap can disagree with the set in two ways, both caused by
+        # switching reproducible mode off and on again on the same memory:
+        # - a heap entry whose qubit is no longer free (it was taken with
+        #   set.pop() in fast mode): we skip it;
+        # - a free qubit with no heap entry (it was freed in fast mode, where
+        #   nothing is pushed): if the heap runs out before we find a free
+        #   qubit, we rebuild it from the set.
+        # After a rebuild every free qubit is in the heap, so the loop ends.
+        while True:
+            if not self._free_heap:
+                self._free_heap = sorted(q.integer_index for q in self._free_qubits)
+            qubit = self._qubit_by_index[heapq.heappop(self._free_heap)]
+            if qubit in self._free_qubits:
+                self._free_qubits.remove(qubit)
+                return qubit
 
     def allocate_qubits_to_node(
         self, nodes: VariableNode | Sequence[VariableNode]

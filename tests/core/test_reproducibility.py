@@ -4,8 +4,8 @@ import pytest
 
 from epic.core.compilation.compiled_experiment import _canonical_order, _canonical_targets
 from epic.core.compilation.quantum_memory import QuantumMemory
-from epic.core.data_structure import PhysicalQubit, QProgOperation, VariableNode, sorted_nodes
-from epic.core.reproducibility import is_reproducible, reproducible
+from epic.core.data_structure import PhysicalQubit, QProgOperation, VariableNode
+from epic.core.reproducibility import is_reproducible, reproducible, sorted_nodes
 from epic.modules.stabilizers_codes.css_code import CSSCode
 
 H_STEANE = np.array([[0, 0, 0, 1, 1, 1, 1], [0, 1, 1, 0, 0, 1, 1], [1, 0, 1, 0, 1, 0, 1]], dtype=np.uint8)

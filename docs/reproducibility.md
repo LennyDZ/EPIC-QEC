@@ -35,7 +35,7 @@ Sorting happens only at the choice points listed above. The data structures keep
 | Where | What | Cost | In fast mode |
 |---|---|---|---|
 | Node ids (`tanner_node._creation_ordered_uuid`) | Every node id stores a creation counter in its top 48 bits (the rest is random) | O(1) per node, same as `uuid4` | always on (free) |
-| `sorted_nodes(nodes)` at the choice points | Nodes in creation order | O(k log k), once per gadget | returns `nodes` unchanged |
+| `epic.core.reproducibility.sorted_nodes(nodes)` at the choice points | Nodes in creation order | O(k log k), once per gadget | returns `nodes` unchanged |
 | `TannerGraph.parity_check_matrix` | Rows/columns in creation order, i.e. **the order of the input matrices** | O(k log k), cached per graph | always on: column *j* is qubit *j* as given |
 | `QuantumMemory` | Lowest free qubit index first, via a min-heap | O(log n) per qubit | `set.pop()`, O(1) |
 | `ZXColoringExtraction` | Edges colored in (check qubit, data qubit) index order | O(E log E) per primitive | edges in set order |

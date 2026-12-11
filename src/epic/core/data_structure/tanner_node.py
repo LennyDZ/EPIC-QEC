@@ -1,11 +1,10 @@
 import itertools
 import secrets
-from typing import Collection, Iterable, List, Tuple, TypeVar
+from typing import Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..reproducibility import is_reproducible
 from .pauli import PauliChar
 
 # Creation counter stored in the top 48 bits of every node id (see _creation_ordered_uuid).
@@ -73,30 +72,3 @@ class CheckNode(TannerNode):
     def pauli_type(self) -> PauliChar | None:
         """Return the Pauli basis enforced by this check node, if any."""
         return self.check_type
-
-
-_NodeT = TypeVar("_NodeT", bound=TannerNode)
-
-
-def nodes_in_creation_order(nodes: Iterable[_NodeT]) -> List[_NodeT]:
-    """Return nodes in the order they were created, whatever the mode.
-
-    O(k log k) for k nodes; the key is an integer, so no per-node work beyond
-    reading the id. Nodes are created in a fixed order by the code constructors
-    (e.g. ``CSSCode.from_css_pcm`` creates ``v_0 .. v_{n-1}``, then the checks
-    row by row), so this is also the order of the input parity-check matrix.
-    """
-    return sorted(nodes, key=lambda node: node.id.int)
-
-
-def sorted_nodes(nodes: Collection[_NodeT]) -> Collection[_NodeT]:
-    """Nodes in creation order in reproducible mode, unchanged otherwise.
-
-    Use this wherever iteration order over a set of nodes feeds a choice that
-    changes the circuit (zipping nodes with qubits, indexing a matrix, ...).
-    With reproducible mode off this returns ``nodes`` itself: no copy, no sort.
-    See ``epic.core.reproducibility`` and ``docs/reproducibility.md``.
-    """
-    if not is_reproducible():
-        return nodes
-    return nodes_in_creation_order(nodes)

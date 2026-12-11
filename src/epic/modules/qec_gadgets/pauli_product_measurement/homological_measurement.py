@@ -12,9 +12,8 @@ from pydantic import Field
 
 from epic.core.data_structure.physical_qubit import PhysicalQubit
 from epic.core.compilation.quantum_memory import QuantumMemory
-from epic.core.reproducibility import is_reproducible
+from epic.core.reproducibility import is_reproducible, sorted_nodes
 from epic.core.data_structure import (
-    sorted_nodes,
     PauliChar,
     VariableNode,
     TannerGraph,
