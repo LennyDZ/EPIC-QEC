@@ -1,14 +1,89 @@
 from functools import cached_property
-from typing import Dict, List
+from typing import Dict, List, Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
 from ..qec_object import Detector, Observable, Measurement
-from ..data_structure import PhysicalQubit, QuantumProgram
+from ..data_structure import PhysicalQubit, QProgOperation, QuantumProgram
 from ..experiment import NoiseModel
 
 from .measurement_record import MeasurementRecord
+
+_MEASUREMENT_GATES = {"M", "MX", "MY", "MZ", "MRX", "MRY", "MRZ"}
+_SINGLE_QUBIT_GATES = {
+    "I", "X", "Y", "Z", "H", "H_XY", "H_XZ", "H_YZ", "S", "S_DAG",
+    "SQRT_X", "SQRT_X_DAG", "SQRT_Y", "SQRT_Y_DAG", "SQRT_Z", "SQRT_Z_DAG",
+    "C_XYZ", "C_ZYX", "R", "RX", "RY", "RZ",
+}
+_TWO_QUBIT_GATES = {
+    "CX", "CNOT", "CY", "CZ", "SWAP", "ISWAP", "ISWAP_DAG", "SQRT_XX", "SQRT_XX_DAG",
+    "SQRT_YY", "SQRT_YY_DAG", "SQRT_ZZ", "SQRT_ZZ_DAG", "XCX", "XCY", "XCZ",
+    "YCX", "YCY", "YCZ", "ZCX", "ZCY", "ZCZ", "CXSWAP", "SWAPCX", "CZSWAP",
+}
+
+
+def _canonical_targets(name: str, indices: List[int]) -> List[int]:
+    """Qubit indices of one instruction in a canonical order, when that is safe.
+
+    - Single-qubit gates: sorted (gates on different qubits commute; repeats of
+      the same gate on one qubit stay in the same relative order).
+    - Two-qubit gates: pairs are kept and sorted as pairs, but only if every
+      qubit appears once. ``CX 1 2 0 1`` applies its pairs in sequence and
+      reordering would change it; an odd count is malformed and left for Stim
+      to reject.
+    - Measurements (their order defines rec[]) and any other gate: unchanged.
+    """
+    if name in _SINGLE_QUBIT_GATES:
+        return sorted(indices)
+    if (
+        name in _TWO_QUBIT_GATES
+        and len(indices) % 2 == 0
+        and len(set(indices)) == len(indices)
+    ):
+        pairs = sorted(zip(indices[0::2], indices[1::2]))
+        return [q for pair in pairs for q in pair]
+    return list(indices)
+
+
+def _canonical_order(
+    operations: List[Tuple[QProgOperation, int]],
+) -> List[Tuple[QProgOperation, int]]:
+    """Operations by start time, with each time step in a canonical order when safe.
+
+    Operations that start at the same time can be reordered only if they act on
+    pairwise-disjoint qubits. That holds for operations of length >= 1, but a
+    zero-length operation can share its start time with a later one on the same
+    qubit (e.g. ``RZ q`` of length 0, then ``H q``): such a time step keeps the
+    order in which operations were added. ``tick`` markers are kept (a time step
+    may contain only ticks, and TICK lines depend on time steps) but ignored by
+    the disjointness check. O(L log L) for L operations.
+    """
+    buckets: Dict[int, List[QProgOperation]] = {}
+    for op, start_time in operations:  # insertion order is kept inside a bucket
+        buckets.setdefault(start_time, []).append(op)
+
+    ordered: List[Tuple[QProgOperation, int]] = []
+    for start_time in sorted(buckets):
+        ticks = [op for op in buckets[start_time] if op.name == "tick"]
+        ops = [op for op in buckets[start_time] if op.name != "tick"]
+        seen: set[int] = set()
+        disjoint = True
+        for op in ops:
+            qubits = {t.integer_index for t in op.targets}  # type: ignore[union-attr]
+            if qubits & seen:
+                disjoint = False
+                break
+            seen |= qubits
+        if disjoint:
+            ops.sort(
+                key=lambda op: (
+                    op.name,
+                    _canonical_targets(op.name, [t.integer_index for t in op.targets]),  # type: ignore[union-attr]
+                )
+            )
+        ordered.extend((op, start_time) for op in ticks + ops)
+    return ordered
 
 
 class CompiledExperiment(BaseModel):
@@ -22,6 +97,10 @@ class CompiledExperiment(BaseModel):
     observables: list[Observable]
 
     measurement_to_index: Dict[Measurement, int] = {}
+
+    # Set by the compiler from its "reproducible" option (see epic.core.reproducibility).
+    # When True, to_stim_program writes instructions and detectors in a canonical order.
+    reproducible: bool = True
 
     def _rec_negative_index(self, measurement: Measurement) -> int:
         """Return the Stim ``rec`` offset for a recorded measurement."""
@@ -41,7 +120,13 @@ class CompiledExperiment(BaseModel):
 
     def _format_detector_line(self, detector: Detector) -> str:
         """Build the Stim line for a detector and its measurement references."""
-        rec_terms = [self._measurement_to_rec_term(m) for m in detector.measurements]
+        if self.reproducible:
+            measurements = sorted(
+                detector.measurements, key=lambda m: self.measurement_to_index.get(m, -1)
+            )
+        else:
+            measurements = detector.measurements
+        rec_terms = [self._measurement_to_rec_term(m) for m in measurements]
         if detector.coordinates:
             coords = ", ".join(str(c) for c in detector.coordinates)
             return f"DETECTOR({coords}) {' '.join(rec_terms)} # {detector.tag}"
@@ -71,7 +156,16 @@ class CompiledExperiment(BaseModel):
 
         lines = []
 
-        op_by_start_time = sorted(self.program.operations, key=lambda x: x[1])
+        for op, _ in self.program.operations:
+            if op.name != "tick" and not all(isinstance(t, PhysicalQubit) for t in op.targets):
+                raise ValueError(f"Operation {op.name} has non-physical qubit targets: {op.targets}. When compiling to stim, it is expected that all qubits refers to physical qubits.")
+
+        if self.reproducible:
+            # Canonical order, so the text does not depend on the (random) order in
+            # which primitives iterated over Tanner nodes.
+            op_by_start_time = _canonical_order(self.program.operations)
+        else:
+            op_by_start_time = sorted(self.program.operations, key=lambda x: x[1])
         idx = 0
         existing_observable_by_tag = {obs.tag: obs for obs in self.observables}
         m_by_id = self.record.by_measurement_id
@@ -84,16 +178,25 @@ class CompiledExperiment(BaseModel):
             if op.name == "tick":
                 continue
 
-            if not all(isinstance(t, PhysicalQubit) for t in op.targets):
-                raise ValueError(f"Operation {op.name} has non-physical qubit targets: {op.targets}. When compiling to stim, it is expected that all qubits refers to physical qubits.")
-            lines.append(f"{op.name} {' '.join(str(t.integer_index) for t in op.targets)}")
-            if op.name in {"M", "MX", "MY", "MZ", "MRX", "MRY", "MRZ"}:
+            targets = [t.integer_index for t in op.targets]  # type: ignore[union-attr]
+            if self.reproducible:
+                targets = _canonical_targets(op.name, targets)
+            lines.append(f"{op.name} {' '.join(str(q) for q in targets)}")
+            if op.name in _MEASUREMENT_GATES:
                 if not op.measurement_id:
                     raise ValueError(f"Operation {op.name} is missing a measurement_id.")
                 self.measurement_to_index[m_by_id[op.measurement_id]] = idx
                 idx += 1
 
-        for i, detector in enumerate(self.detectors):
+        # Emit detectors in measurement order, independent of the order primitives produced them.
+        if self.reproducible:
+            ordered_detectors = sorted(
+                self.detectors,
+                key=lambda d: sorted(self.measurement_to_index.get(m, -1) for m in d.measurements),
+            )
+        else:
+            ordered_detectors = self.detectors
+        for i, detector in enumerate(ordered_detectors):
             pre = f"""# Detector {detector.tag} includes measurements: {[m.tag for m in detector.measurements]}"""
             verb = f" - Det Idx: {i}"
             l = self._format_detector_line(detector)

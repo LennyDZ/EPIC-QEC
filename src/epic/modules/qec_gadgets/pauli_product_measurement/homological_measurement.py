@@ -11,8 +11,8 @@ import ldpc.mod2 as m2a
 from pydantic import Field
 
 from epic.core.data_structure.physical_qubit import PhysicalQubit
-from epic.core.visualization.tanner_graph_vis import TannerGraphVisualizer as TGV
 from epic.core.compilation.quantum_memory import QuantumMemory
+from epic.core.reproducibility import is_reproducible, sorted_nodes
 from epic.core.data_structure import (
     PauliChar,
     VariableNode,
@@ -40,9 +40,34 @@ class HomologicalMeasurement(PPM):
     Pauli product measurement on any qldpc code.
 
     Ref: DOI: 10.1103/PhysRevX.15.021088
+
+    The ancilla system is built with a random search (``delta0``, Algorithm 2 of
+    the paper), so the gadget takes a ``seed``:
+
+    - ``seed=<int>``: always use this seed. Different seeds give different (valid)
+      ancilla systems, and the same seed gives the same one on every run.
+    - ``seed=None`` (default): seed 0 in reproducible mode (the compiler default),
+      fresh OS entropy when the compiler runs with ``{"reproducible": False}``.
+
+    Example: ``HomologicalMeasurement(targets=["q0", "anc"], product_to_measure=..., seed=7)``.
+    See docs/reproducibility.md.
     """
 
     tag: str = Field(default="homological_measurement", frozen=True)
+    seed: int | None = Field(
+        default=None,
+        frozen=True,
+        description=(
+            "Seed for the random search of delta0. None: 0 in reproducible mode, "
+            "fresh entropy otherwise."
+        ),
+    )
+
+    def _rng(self) -> np.random.Generator:
+        """Random generator for the ancilla-system search (see the class docstring)."""
+        if self.seed is not None:
+            return np.random.default_rng(self.seed)
+        return np.random.default_rng(0 if is_reproducible() else None)
 
     @staticmethod
     def _greedy_to_cheeger_of_one(matrix: np.ndarray) -> np.ndarray:
@@ -132,6 +157,7 @@ class HomologicalMeasurement(PPM):
         H_d: np.ndarray,
         f0: np.ndarray,
         num_random_samples: int = 100,
+        rng: np.random.Generator | None = None,
     ) -> np.ndarray:
         """
         Random search algorithm to find a low-weight delta zero matrix.
@@ -142,10 +168,14 @@ class HomologicalMeasurement(PPM):
             H_d: The H_d matrix.
             f0: The f0 matrix.
             num_random_samples: The number of random samples to try.
+            rng: Random generator (from ``HomologicalMeasurement._rng``); defaults
+                to a generator seeded with 0.
 
         Returns:
             The modified delta1 matrix with low-weight delta zero.
         """
+        if rng is None:
+            rng = np.random.default_rng(0)
         # v is any matrix whose rows form a basis of v^T*f_0 | v in ker(H_d^T)
         v_in_ker = m2a.kernel(H_d.T).toarray()  # type: ignore
         vT_f0 = (v_in_ker @ f0) % 2
@@ -192,7 +222,7 @@ class HomologicalMeasurement(PPM):
 
         def rnd_invertible_matrix(rows, cols, max_attempts=100):
             for _ in range(max_attempts):
-                m = np.random.randint(0, 2, size=(rows, cols))
+                m = rng.integers(0, 2, size=(rows, cols))
                 if m2a.rank(m) == m.shape[0]:  # Check if the matrix is invertible
                     return m
             raise RuntimeError(
@@ -208,7 +238,7 @@ class HomologicalMeasurement(PPM):
         for i in range(num_random_samples):
             mA = rnd_invertible_matrix(mW.shape[0], mW.shape[0])
 
-            mB = np.random.randint(0, 2, size=(mW.shape[0], mV.shape[0]))
+            mB = rng.integers(0, 2, size=(mW.shape[0], mV.shape[0]))
 
             prod_1 = (mA @ mW) % 2
             prod_2 = (mB @ mV) % 2
@@ -258,6 +288,7 @@ class HomologicalMeasurement(PPM):
         codes: Set[StabilizerCode],
         logical_operators: List[LogicalOperator],
         ptype: PauliChar,
+        rng: np.random.Generator | None = None,
     ) -> Tuple[TannerGraph, Set[TannerEdge]]:
         """
         Build the cone code Tanner graph and the connecting edges.
@@ -277,11 +308,11 @@ class HomologicalMeasurement(PPM):
         # Transform Tanner graph in PCM
         base_system: TannerGraph = reduce(or_, [code.tanner_graph for code in codes])
         indexed_var_nodes = {
-            node: idx for idx, node in enumerate(base_system.variable_nodes)  # type: ignore
+            node: idx for idx, node in enumerate(sorted_nodes(base_system.variable_nodes))  # type: ignore
         }
 
-        d_checks = [node for node in base_system.check_nodes if node.check_type == ptype.dual()]  # type: ignore
-        checks = [node for node in base_system.check_nodes if node.check_type == ptype]  # type: ignore
+        d_checks = [node for node in sorted_nodes(base_system.check_nodes) if node.check_type == ptype.dual()]  # type: ignore
+        checks = [node for node in sorted_nodes(base_system.check_nodes) if node.check_type == ptype]  # type: ignore
 
         indexed_dual_check_nodes = {
             node: idx for idx, node in enumerate(d_checks)  # type: ignore
@@ -355,7 +386,7 @@ class HomologicalMeasurement(PPM):
 
         # 4
         delta0 = HomologicalMeasurement._random_search_for_low_weight_delta_zero(
-            delta1, h_d, f0
+            delta1, h_d, f0, rng=rng
         )
 
         # 8 - 18: Cellulation if sparsity not good enough
@@ -501,7 +532,7 @@ class HomologicalMeasurement(PPM):
         ]
 
         ancilla_system, connecting_edges = self._build_cone_code(
-            codes, lop_involved, ptype  # type: ignore
+            codes, lop_involved, ptype, rng=self._rng()  # type: ignore
         )
 
         cone_system = ancilla_system.connect_to(
@@ -515,7 +546,7 @@ class HomologicalMeasurement(PPM):
 
         ancilla_sys_data_qubits = {
             v: q
-            for v, q in zip(ancilla_system.variable_nodes, qubits_for_ancilla_system)
+            for v, q in zip(sorted_nodes(ancilla_system.variable_nodes), qubits_for_ancilla_system)
         }
 
         qubits_for_merged_system_checks = quantum_memory.get_ancilla_qubits(
@@ -525,7 +556,7 @@ class HomologicalMeasurement(PPM):
 
         checks_qubits = {
             c: q
-            for c, q in zip(cone_system.check_nodes, qubits_for_merged_system_checks)
+            for c, q in zip(sorted_nodes(cone_system.check_nodes), qubits_for_merged_system_checks)
         }
 
         init_ancilla = ApplyGate(

@@ -6,6 +6,7 @@ from pydantic import Field
 
 from epic.core.compilation import MeasurementRecordView, QuantumMemory
 from epic.core.data_structure import PauliEigenState, TannerNode, PhysicalQubit
+from epic.core.reproducibility import sorted_nodes
 from epic.core.language import CodeGadget
 from epic.core.qec_object import LogicalOperatorUpdate, Observable, StabilizerCode
 from epic.core.qec_primitives.interfaces import ApplyGate, QECPrimitive
@@ -56,7 +57,7 @@ class InitCode(CodeGadget):
             )
             qubits_used.extend(anc)
             ancilla_locked[code.id] = {
-                n: q for n, q in zip(code.tanner_graph.check_nodes, anc)
+                n: q for n, q in zip(sorted_nodes(code.tanner_graph.check_nodes), anc)
             }
 
         for code in resolved_targets:

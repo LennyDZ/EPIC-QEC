@@ -1,9 +1,33 @@
+import itertools
+import secrets
 from typing import Tuple
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from .pauli import PauliChar
+
+# Creation counter stored in the top 48 bits of every node id (see _creation_ordered_uuid).
+_node_counter = itertools.count()
+
+
+def _creation_ordered_uuid() -> UUID:
+    """A unique node id that also records creation order.
+
+    Layout (like UUIDv7, with a counter instead of a timestamp): the top 48 bits
+    are a process-wide creation counter, the remaining bits are random (with the
+    RFC 9562 version-8 and variant bits set). Ids stay unique, and sorting nodes
+    by ``id.int`` gives the order in which they were created. That order does
+    not depend on tags or hashing, so it is the same on every run for the same
+    program, even for two patches with identical names.
+    """
+    counter = next(_node_counter) & ((1 << 48) - 1)
+    value = (counter << 80) | secrets.randbits(80)
+    # Version 8 (bits 76-79) and RFC variant (bits 62-63), set by hand: the
+    # UUID(version=...) argument only accepts 1-5 before Python 3.14.
+    value = (value & ~(0xF << 76)) | (0x8 << 76)
+    value = (value & ~(0x3 << 62)) | (0x2 << 62)
+    return UUID(int=value)
 
 
 class TannerNode(BaseModel):
@@ -17,8 +41,8 @@ class TannerNode(BaseModel):
 
     model_config = ConfigDict(frozen=True)
     id: UUID = Field(
-        description="Unique identifier of the node",
-        default_factory=uuid4,
+        description="Unique identifier of the node (creation-ordered, see _creation_ordered_uuid)",
+        default_factory=_creation_ordered_uuid,
     )
     tag: str = Field(
         description="Human readable tag (mostly used for debugging)",

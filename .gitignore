@@ -15,3 +15,26 @@ wheels/
 docs/example_notebooks/cnot_benchmark_result/visual/*
 
 *.npz
+
+# Tool caches
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Generated compilation reports and scratch output
+docs/visualizations/
+docs/example_notebooks/scratch/
+
+# Superseded local copy of the compiler (not part of the package)
+src/epic/core/compilation/qec_compiler_old.py
+
+# Generated figures, circuits and results (notebook outputs). Add a `!path`
+# exception here for any figure that should be committed on purpose.
+*.png
+*.pdf
+*.stim
+*.csv
+*.npy
+*.pkl
+
+# Untitled scratch notebooks
+Untitled*.ipynb

@@ -5,8 +5,8 @@ from pydantic import Field, field_validator
 from epic.core.compilation.quantum_memory import QuantumMemory
 from epic.core.data_structure.pauli import PauliChar
 from epic.core.data_structure.tanner_graph import TannerEdge, TannerGraph
-from epic.core.data_structure.tanner_node import CheckNode, CheckNode
-from epic.core.data_structure.tanner_node import VariableNode
+from epic.core.data_structure.tanner_node import CheckNode, VariableNode
+from epic.core.reproducibility import sorted_nodes
 from epic.core.data_structure.graph_algorithm import GraphAlgorithm as ga
 from epic.core.qec_object.logical_operator import LogicalOperatorUpdate
 from epic.core.qec_object.logical_qubit import LogicalQubit
@@ -301,7 +301,7 @@ class RSCSurgery(PPM):
             ).values()
         )
         for node, phys_qubit in zip(
-            merged_system.check_nodes | ancilla_system.variable_nodes,
+            sorted_nodes(merged_system.check_nodes | ancilla_system.variable_nodes),
             ancilla_qubits_locked,
         ):
             ancilla_qubits_to_node[node] = phys_qubit
