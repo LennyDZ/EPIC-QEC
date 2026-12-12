@@ -63,9 +63,7 @@ class TestQuantumProgram:
         q1 = program.add_qubit()
 
         program.add_operation(QProgOperation(name="H", length=1, targets=[q0]))
-        program.add_operation(
-            QProgOperation(name="CX", length=2, targets=[q0, q1])
-        )
+        program.add_operation(QProgOperation(name="CX", length=2, targets=[q0, q1]))
 
         first_operation, first_start = program.operations[0]
         second_operation, second_start = program.operations[1]
@@ -113,7 +111,9 @@ class TestQuantumProgram:
         program.add_operation(sub_program)
         program.add_operation(QProgOperation(name="MZ", length=1, targets=[a, b, c]))
 
-        names_and_starts = [(operation.name, start) for operation, start in program.operations]
+        names_and_starts = [
+            (operation.name, start) for operation, start in program.operations
+        ]
         assert names_and_starts == [("H", 0), ("CX", 1), ("MZ", 3)]
         assert program.depth == 4
 
@@ -138,17 +138,25 @@ class TestQuantumProgram:
             block = QuantumProgram(name="stabilizer_round")
             block.add_qubit(data_qubit)
             block.add_qubit(ancilla_qubit)
-            block.add_operation(QProgOperation(name="RZ", length=1, targets=[ancilla_qubit]))
+            block.add_operation(
+                QProgOperation(name="RZ", length=1, targets=[ancilla_qubit])
+            )
             block.add_tick([data_qubit, ancilla_qubit])
-            block.add_operation(QProgOperation(name="CX", length=1, targets=[data_qubit, ancilla_qubit]))
+            block.add_operation(
+                QProgOperation(name="CX", length=1, targets=[data_qubit, ancilla_qubit])
+            )
             block.add_tick([data_qubit, ancilla_qubit])
-            block.add_operation(QProgOperation(name="MZ", length=1, targets=[ancilla_qubit]))
+            block.add_operation(
+                QProgOperation(name="MZ", length=1, targets=[ancilla_qubit])
+            )
             return block
 
         program.add_operation(stabilizer_round())
         program.add_operation(stabilizer_round())
 
-        names_and_starts = [(operation.name, start) for operation, start in program.operations]
+        names_and_starts = [
+            (operation.name, start) for operation, start in program.operations
+        ]
         assert names_and_starts == [
             ("RZ", 0),
             ("tick", 1),
@@ -162,3 +170,25 @@ class TestQuantumProgram:
             ("MZ", 5),
         ]
         assert program.depth == 6
+
+
+class TestScheduling:
+    def test_an_operation_starts_no_earlier_than_not_before(self):
+        program = QuantumProgram()
+        qubit = program.add_qubit()
+        program.add_operation(QProgOperation(name="A", length=2, targets=[qubit]))
+        other = program.add_qubit()
+        program.add_operation(
+            QProgOperation(name="B", length=1, targets=[other]), not_before=5
+        )
+        assert [start for _, start in program.operations] == [0, 5]
+        assert program.depth == 6
+
+    def test_adding_a_known_qubit_again_keeps_its_timeline(self):
+        program = QuantumProgram()
+        qubit = program.add_qubit()
+        program.add_operation(QProgOperation(name="A", length=3, targets=[qubit]))
+        assert program.add_qubit(qubit) is qubit
+        program.add_operation(QProgOperation(name="B", length=1, targets=[qubit]))
+        assert [start for _, start in program.operations] == [0, 3]
+        assert program.width == 1

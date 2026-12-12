@@ -8,6 +8,7 @@ from ..qec_object import Detector, Observable, Measurement
 from ..data_structure import PhysicalQubit, QProgOperation, QuantumProgram
 from ..experiment import NoiseModel
 
+from .compilation_trace import CompilationTrace
 from .measurement_record import MeasurementRecord
 
 _MEASUREMENT_GATES = {"M", "MX", "MY", "MZ", "MRX", "MRY", "MRZ"}
@@ -101,6 +102,10 @@ class CompiledExperiment(BaseModel):
     # Set by the compiler from its "reproducible" option (see epic.core.reproducibility).
     # When True, to_stim_program writes instructions and detectors in a canonical order.
     reproducible: bool = True
+
+    # Step-by-step record of the compilation, when compiled with record_trace=True
+    # (see epic.core.compilation.compilation_trace).
+    trace: CompilationTrace | None = None
 
     def _rec_negative_index(self, measurement: Measurement) -> int:
         """Return the Stim ``rec`` offset for a recorded measurement."""

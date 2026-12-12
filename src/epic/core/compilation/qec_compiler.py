@@ -13,6 +13,7 @@ from ..qec_primitives import PrimitiveCompiler
 
 from .compiled_experiment import CompiledExperiment
 from .compilation_context import CompilationContext
+from .compilation_trace import TraceRecorder
 from ..reproducibility import reproducible
 
 
@@ -58,22 +59,51 @@ class QECCompiler:
 
     @staticmethod
     def parse_to_program(gadgets: List[QECGadget]) -> QuantumProgram:
+        """Schedule the gadgets as a program over named logical qubits.
+
+        Each operation starts as soon as its logical qubits are free, except
+        ``AllocCode``: it also waits for every ``FreeCode`` written before it,
+        so the new code can take the physical qubits those codes released
+        (the memory hands out the lowest free index first). A freed code's
+        name and logical-qubit names can be used again by a later
+        ``AllocCode``. To run an allocation in parallel with a code that is
+        freed later, write the ``AllocCode`` before that ``FreeCode``.
+        """
         program = QuantumProgram(name="Parsed_QEC_Program")
         qubits: dict[str, ProgramQubit] = {}
         logical_in_patches: dict[str, list[ProgramQubit]] = {}
+        last_free_end = 0  # when the latest FreeCode so far ends
         for gadget in gadgets:
             if isinstance(gadget, AllocCode):
-                logical_in_patches[gadget.code_varname] = []
+                if gadget.code_varname in logical_in_patches:
+                    raise ValueError(
+                        f"Code '{gadget.code_varname}' is already allocated; "
+                        "free it (FreeCode) before allocating that name again."
+                    )
+                live = {q.name for patch in logical_in_patches.values() for q in patch}
                 for q in gadget.logical_qubits_varnames:
-                    qubits[q] = ProgramQubit(name=q)
-                    program.add_qubit(qubits[q])
-                    logical_in_patches[gadget.code_varname].append(qubits[q])
-                program.add_operation(QProgOperation(
-                    name="AllocCode",
-                    length=1,
-                    targets=logical_in_patches[gadget.code_varname],
-                    implementation=gadget
-                ))
+                    if q in live:
+                        raise ValueError(
+                            f"Logical qubit '{q}' is already allocated; free its "
+                            "code (FreeCode) before using that name again."
+                        )
+                    if q not in qubits:
+                        qubits[q] = ProgramQubit(name=q)
+                        program.add_qubit(qubits[q])
+                # A name used before keeps its program qubit, so the new
+                # allocation is scheduled after that qubit's earlier uses.
+                logical_in_patches[gadget.code_varname] = [
+                    qubits[q] for q in gadget.logical_qubits_varnames
+                ]
+                program.add_operation(
+                    QProgOperation(
+                        name="AllocCode",
+                        length=1,
+                        targets=logical_in_patches[gadget.code_varname],
+                        implementation=gadget,
+                    ),
+                    not_before=last_free_end,
+                )
             elif isinstance(gadget, LogicGadget):
                 program.add_operation(QProgOperation(
                     name=gadget.tag,
@@ -98,11 +128,13 @@ class QECCompiler:
                 )
             elif isinstance(gadget, FreeCode):
                 program.add_operation(QProgOperation(
-                    name=gadget.tag,
+                    name=gadget.tag or "FreeCode",
                     length=1,
-                    targets=logical_in_patches[gadget.code_varname],
+                    targets=logical_in_patches.pop(gadget.code_varname),
                     implementation=gadget,
                 ))
+                operation, start = program.operations[-1]
+                last_free_end = max(last_free_end, start + operation.length)
         return program
 
     def compile(
@@ -111,6 +143,7 @@ class QECCompiler:
         visual_output_path: str | Path | None = None,
         show_progress: bool = False,
         log_output_path: str | Path | None = None,
+        record_trace: bool = False,
     ) -> CompiledExperiment:
         """Compile a QEC program into a concrete experiment description.
 
@@ -124,6 +157,7 @@ class QECCompiler:
                 visual_output_path=visual_output_path,
                 show_progress=show_progress,
                 log_output_path=log_output_path,
+                record_trace=record_trace,
             )
 
     def _compile(
@@ -132,15 +166,21 @@ class QECCompiler:
         visual_output_path: str | Path | None = None,
         show_progress: bool = False,
         log_output_path: str | Path | None = None,
+        record_trace: bool = False,
     ) -> CompiledExperiment:
         """Compile a QEC program into a concrete experiment description.
 
         Args:
             program: Ordered gadget sequence to compile.
-            visual_output_path: Optional path used to emit per-primitive visualizations.
+            visual_output_path: Optional ``.svg`` path. Records a trace (as with
+                ``record_trace``) and writes the step-by-step animation there
+                (see ``epic.core.visualization.animation``).
             show_progress: If true, print progress and the current gadget/primitive.
             log_output_path: Optional Markdown file that records compilation details
                 and an image of the input program.
+            record_trace: If true, record which primitive and which program
+                operation produced each gate, and store the result as
+                ``CompiledExperiment.trace`` (a ``CompilationTrace``).
 
         Returns:
             The compiled experiment containing circuit instructions, detectors, and
@@ -174,6 +214,14 @@ class QECCompiler:
                 "- Source: `QuantumProgram`\n"
                 "- Parsing: not required",
             )
+
+        recorder = (
+            TraceRecorder()
+            if record_trace or visual_output_path is not None
+            else None
+        )
+        if recorder is not None:
+            recorder.set_program(program)
 
         if log_path is not None:
             # matplotlib is an optional dependency: only import it when a report is requested.
@@ -270,12 +318,18 @@ class QECCompiler:
 
                             for q in pq_allocated:
                                 self.ctx._output_program.add_qubit(q)
+                            if recorder is not None:
+                                recorder.on_code_allocated(
+                                    gadget.code_varname, gadget.target_code
+                                )
 
                             if log_path is not None:
                                 self._append_log(log_path, "- Primitives: none")
                             continue
                         case FreeCode():
                             self.ctx.unregister_code(gadget.code_varname)
+                            if recorder is not None:
+                                recorder.on_code_freed(gadget.code_varname)
                             if log_path is not None:
                                 self._append_log(log_path, "- Primitives: none")
                             continue
@@ -351,7 +405,15 @@ class QECCompiler:
                             self.ctx.add_detector(detector)
                         for k in new_dg_port.keys():
                             self.ctx.update_dg_port(k, new_dg_port[k])
+                        ops_before = self.ctx.output_operation_count()
                         self.ctx.add_circuit_operation(instruction)
+                        if recorder is not None:
+                            recorder.on_primitive(
+                                p_op,
+                                gadget,
+                                operation,
+                                range(ops_before, self.ctx.output_operation_count()),
+                            )
 
                     gadgets_effect_buffer[gadget.id] = (
                         lop_updates,
@@ -360,6 +422,14 @@ class QECCompiler:
                     )
 
         compiled_experiment = self.ctx.to_compiled_experiment()
+        if recorder is not None:
+            compiled_experiment = compiled_experiment.model_copy(
+                update={"trace": recorder.build(compiled_experiment)}
+            )
+            if visual_output_path is not None:
+                from epic.core.visualization.animation import write_animation_svg
+
+                write_animation_svg(compiled_experiment.trace, visual_output_path)
         if log_path is not None:
             observable_tags = "\n".join(
                 f"  - `{self._display_tag(observable.tag)}`"
