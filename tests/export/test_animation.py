@@ -68,6 +68,14 @@ def test_program_svg_and_viewer(trace):
     assert "MZZ_ac" in html and "const PROGRAM" in html
 
 
+def test_visual_output_path_must_be_an_svg(tmp_path):
+    with pytest.raises(ValueError, match=".svg"):
+        QECCompiler(RSC_CNOT_CONFIG).compile(
+            rsc_cnot_program(), visual_output_path=tmp_path / "cnot.pdf"
+        )
+    assert not (tmp_path / "cnot.pdf").exists()
+
+
 def test_compile_writes_the_animation_to_visual_output_path(tmp_path):
     path = tmp_path / "anim" / "cnot.svg"
     compiled = QECCompiler(RSC_CNOT_CONFIG).compile(

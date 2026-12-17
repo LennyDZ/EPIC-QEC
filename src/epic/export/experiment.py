@@ -58,6 +58,7 @@ import hashlib
 import io
 import json
 import platform
+import warnings
 import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -547,6 +548,10 @@ def _readme(
 # -- reading exports ----------------------------------------------------------
 
 
+class NotAnExportError(ValueError):
+    """The path is not an experiment export (no manifest, or another format)."""
+
+
 class _Source:
     """Read files from an export directory or zip, by path inside the export."""
 
@@ -558,7 +563,7 @@ class _Source:
             self._zip = zipfile.ZipFile(path)
             manifests = [n for n in self._zip.namelist() if n.endswith("manifest.json")]
             if not manifests:
-                raise ValueError(f"{path} has no manifest.json.")
+                raise NotAnExportError(f"{path} has no manifest.json.")
             self._prefix = min(manifests, key=len)[: -len("manifest.json")]
 
     def read(self, name: str) -> bytes:
@@ -588,7 +593,13 @@ class ExportedExperiment:
         source = _Source(Path(path))
         manifest = json.loads(source.read("manifest.json"))
         if manifest.get("format") != FORMAT_NAME:
-            raise ValueError(f"{path} is not an {FORMAT_NAME} export.")
+            raise NotAnExportError(f"{path} is not an {FORMAT_NAME} export.")
+        if manifest.get("format_version") != FORMAT_VERSION:
+            raise ValueError(
+                f"{path} is in {FORMAT_NAME} format "
+                f"{manifest.get('format_version')!r}; this version of EPIC reads "
+                f"{FORMAT_VERSION!r}. Export the experiment again."
+            )
         if verify:
             for name, meta in manifest["files"].items():
                 digest = hashlib.sha256(source.read(name)).hexdigest()
@@ -641,7 +652,10 @@ def list_experiments(root: str | Path) -> list[dict[str, Any]]:
     for candidate in candidates:
         try:
             record = ExportedExperiment.load(candidate, verify=False)
-        except (ValueError, KeyError, zipfile.BadZipFile, json.JSONDecodeError):
+        except (NotAnExportError, zipfile.BadZipFile):
+            continue  # some other zip
+        except (ValueError, KeyError, json.JSONDecodeError) as error:
+            warnings.warn(f"Skipping {candidate}: {error}", stacklevel=2)
             continue
         spec = record.spec
         rows.append(

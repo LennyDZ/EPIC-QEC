@@ -191,6 +191,12 @@ class QECCompiler:
             list[PhysicalQubit],
         ]
 
+        if visual_output_path is not None and Path(visual_output_path).suffix != ".svg":
+            raise ValueError(
+                f"visual_output_path must end in .svg (the animation is an SVG), "
+                f"got {str(visual_output_path)!r}."
+            )
+
         log_path = Path(log_output_path) if log_output_path is not None else None
         if log_path is not None:
             log_path.parent.mkdir(parents=True, exist_ok=True)

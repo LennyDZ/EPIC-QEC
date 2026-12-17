@@ -202,13 +202,13 @@ What the experiment is, in `experiment.json`:
 | `kind` | `memory`, `stability`, `clifford` (Clifford logic), `t_factory` (magic-state / T factory), `clifford_t` (T and Clifford gates), `other` |
 | `code` | `{family, n, k, d}` of the code protecting the logical qubits (`d` null if unknown). Left out, `Experiment.compile` fills it in when every code the program allocates has the same parameters |
 | `custom` | free-form JSON fields of the experiment: `{"rounds": 5, "basis": "Z"}` for a memory experiment, a schedule, a protocol, ... |
-| `noise` | the sweep: `p_values`, `model`, `knobs`, and `description`, generated from the noise rules the model applies (override it to name the model, e.g. `"SI1000"`) |
+| `noise` | the sweep: `p_values`, `model`, `knobs`, an optional `label` (e.g. `"SI1000-like"`), and `description`, computed from the noise rules the model applies, so it always matches the circuits |
 
 - `NoiseSweep` sets each knob of `StimLikeNoiseModel` to `factor * p` (default:
   uniform circuit noise, every knob equal to `p`). The generated description
   lists each rule, e.g. `DEPOLARIZE2(p) after CX, CY, CZ, SWAP`. Noise is
   attached to those gates only: a qubit with no gate in a layer gets none.
-  `before_round_data_depolarization` is refused: `StimLikeNoiseModel` accepts
+  A knob with factor 0 is off. `before_round_data_depolarization` is refused: `StimLikeNoiseModel` accepts
   it but does not apply it yet.
 - `DecoderSpec(name=...)` names a sinter decoder. Decoders sinter does not ship
   (e.g. BP+OSD) are passed at run time with
@@ -287,7 +287,9 @@ rows = list_experiments("benchmarks/")    # one row per export
 ```
 
 A benchmark library is a directory of exports; `list_experiments` indexes it
-from the manifests and specs alone. A row holds the path, `name`,
+from the manifests and specs alone. `ExportedExperiment.load` refuses an export of another
+format version (`manifest.format_version`, now `0.2`) with a clear error, and
+`list_experiments` skips it with a warning. A row holds the path, `name`,
 `description`, `kind`, `code`, `custom`, the noise description, the creation
 time and the summary groups (`program`, `circuit`, `sampling`).
 

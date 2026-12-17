@@ -83,7 +83,29 @@ def test_noise_sweep_describes_the_noise_it_applies():
     assert "DEPOLARIZE2(2*p) after CX" in sweep.description
     assert "X_ERROR(p) before M," in sweep.description
     assert "after R," not in sweep.description  # resets are noiseless here
-    assert NoiseSweep(p_values=[0.01], description="SI1000").description == "SI1000"
+    labelled = NoiseSweep(p_values=[0.01], label="SI1000-like")
+    assert labelled.description.startswith("SI1000-like: StimLikeNoiseModel")
+
+
+def test_noise_description_follows_the_knobs():
+    sweep = NoiseSweep(p_values=[0.01])
+    changed = sweep.model_copy(update={"knobs": {"after_clifford_depolarization": 2.0}})
+    assert "DEPOLARIZE2(2*p)" in changed.description
+    assert "X_ERROR" not in changed.description
+    # A zero factor is off: no rule, and no zero-probability channel.
+    off = NoiseSweep(
+        p_values=[0.01],
+        knobs={
+            "after_reset_flip_probability": 0.0,
+            "after_clifford_depolarization": 1.0,
+        },
+    )
+    assert "after R," not in off.description
+    assert off.noise_model(0.01).after_reset_flip_probability is None
+    assert NoiseSweep(p_values=[0.01], knobs={}).description == "Noiseless."
+    # Written to experiment.json, ignored when read back.
+    assert "description" in json.loads(sweep.model_dump_json())
+    assert NoiseSweep.model_validate_json(changed.model_dump_json()) == changed
 
 
 def test_spec_requires_a_kind_and_json_custom_fields():
@@ -213,6 +235,17 @@ def test_tampered_export_fails_verification(experiment, tmp_path):
     with pytest.raises(ValueError, match="checksum"):
         ExportedExperiment.load(path)
     assert ExportedExperiment.load(path, verify=False).circuit() == "H 0\n"
+
+
+def test_exports_of_another_format_version_are_refused(experiment, tmp_path):
+    path = experiment.export(tmp_path / "old", compute_distance=False)
+    manifest = json.loads((path / "manifest.json").read_text())
+    manifest["format_version"] = "0.1"
+    (path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="format '0.1'"):
+        ExportedExperiment.load(path)
+    with pytest.warns(UserWarning, match="Skipping"):
+        assert list_experiments(tmp_path) == []
 
 
 def test_list_experiments_indexes_directories_and_zips(experiment, tmp_path):

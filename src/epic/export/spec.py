@@ -13,7 +13,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, Field, JsonValue, field_validator, model_validator
+from pydantic import BaseModel, Field, JsonValue, computed_field, field_validator
 
 from epic.core.experiment import NoiseModel, StimLikeNoiseModel
 
@@ -94,10 +94,10 @@ class NoiseSweep(BaseModel):
     knobs: dict[str, float] = Field(
         default_factory=lambda: {knob: 1.0 for knob in sorted(_STIM_LIKE_KNOBS)}
     )
-    """Each knob's probability as a multiple of p."""
-    description: str = ""
-    """Human-readable description of the noise; generated from the noise rules
-    when left empty."""
+    """Each knob's probability as a multiple of p (0 or left out: off)."""
+    label: str = ""
+    """Optional name for the noise model (``"SI1000-like"``), put in front of
+    ``description``."""
 
     @field_validator("p_values")
     @classmethod
@@ -128,20 +128,22 @@ class NoiseSweep(BaseModel):
             raise ValueError("Noise knob factors must be non-negative.")
         return knobs
 
-    @model_validator(mode="after")
-    def _describe(self) -> "NoiseSweep":
-        if not self.description:
-            self.description = self.describe()
-        return self
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def description(self) -> str:
+        """The noise the model applies, rule by rule, with each probability in
+        terms of p. Computed from ``knobs``, so it always matches the circuits;
+        written to ``experiment.json`` (and ignored when read back)."""
+        text = self._rules()
+        return f"{self.label}: {text}" if self.label else text
 
     def noise_model(self, p: float) -> NoiseModel:
         """The noise model at physical error rate ``p``."""
         return StimLikeNoiseModel.from_stim_like_probabilities(
-            **{knob: factor * p for knob, factor in self.knobs.items()}
+            **{knob: factor * p for knob, factor in self.knobs.items() if factor > 0}
         )
 
-    def describe(self) -> str:
-        """One line per noise rule of the model, with its probability in terms of p."""
+    def _rules(self) -> str:
         rules = [
             f"{rule.instruction.value}({_times_p(rule.probability / _REFERENCE_P)}) "
             f"{_MODES.get(rule.application_mode.value, rule.application_mode.value)} "

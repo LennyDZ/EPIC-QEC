@@ -35,7 +35,6 @@ from epic.export import (
     ExperimentSpec,
     NoiseSweep,
     SamplingSpec,
-    list_experiments,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -120,6 +119,7 @@ def main() -> None:
         max_shots=args.max_shots, max_errors=args.max_errors, num_workers=args.workers
     )
     source = Path(__file__).read_text()
+    written: list[Experiment] = []
     for basis in args.bases:
         for distance in args.distances:
             spec = memory_spec(distance, basis, sampling=sampling)
@@ -133,26 +133,21 @@ def main() -> None:
                 extra_files={"source/surface_code_memory.py": source},
             )
             print(f"  -> {path}", flush=True)
+            written.append(experiment)
 
+    # Logical error rate per shot at each p, for the experiments of this run.
     print()
-    print(
-        f"{'experiment':<22} {'qubits':>6} {'depth':>5}  logical error rate at p = 1e-3 ... 1.2e-2"
-    )
-    for row in list_experiments(args.out):
-        record_rates = _rates(row["path"])
+    for experiment in written:
+        circuit = experiment.summary(compute_distance=False)["circuit"]
         print(
-            f"{row['name']:<22} {row['circuit']['physical_qubits']:>6} "
-            f"{row['circuit']['depth']:>5}  {record_rates}"
+            f"{experiment.spec.name}: {circuit['physical_qubits']} qubits, "
+            f"depth {circuit['depth']}"
         )
-
-
-def _rates(path: str) -> str:
-    from epic.export import ExportedExperiment
-
-    results = ExportedExperiment.load(path, verify=False).results
-    if results is None:
-        return "not sampled"
-    return " ".join(f"{q.rate:.1e}" for q in results.curves[0].points)
+        for curve in experiment.results.curves:
+            print(
+                f"  {curve.decoder}: "
+                + "  ".join(f"p={q.p:g} {q.rate:.1e}" for q in curve.points)
+            )
 
 
 if __name__ == "__main__":  # sinter's worker processes re-import this file
