@@ -33,6 +33,8 @@ Layout of an export (a directory, or the same tree in a ``.zip``)::
     circuit/noiseless.stim       compiled circuit, detectors and observables
     circuit/noisy/p=<p>.stim     the same with the noise model at each p
     visualization/trace.json     CompilationTrace: program <-> primitives <-> frames
+    visualization/trace.schema.json
+                                 JSON Schema of trace.json (docs/trace_format.md)
     visualization/animation.svg  one frame per circuit time step
     visualization/program.svg    program map
     visualization/viewer.html    self-contained player (slider + program list)
@@ -61,7 +63,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 from pydantic import BaseModel, Field, field_validator
 
 from ..compilation import CompiledExperiment, QECCompiler
-from ..compilation.compilation_trace import CompilationTrace
+from ..compilation.compilation_trace import CompilationTrace, trace_json_schema
 from ..experiment import NoiseModel, StimLikeNoiseModel
 
 if TYPE_CHECKING:
@@ -414,6 +416,9 @@ class Experiment:
         trace = self.trace
         animation = render_animation_svg(trace)
         put("visualization/trace.json", trace.to_json())
+        put(
+            "visualization/trace.schema.json", json.dumps(trace_json_schema(), indent=2)
+        )
         put("visualization/animation.svg", animation)
         put("visualization/program.svg", render_program_svg(trace))
         put("visualization/viewer.html", render_viewer_html(trace, animation))
@@ -590,6 +595,9 @@ def _readme(
         "## Files",
         "",
         "Open `visualization/viewer.html` in a browser to step through the circuit.",
+        "The animation is drawn from `visualization/trace.json` alone; its format is",
+        "described by `visualization/trace.schema.json` (JSON Schema), so other",
+        "tools can draw it too.",
         "",
     ]
     lines += [f"- `{p}`" for p in [*paths, "README.md", "manifest.json"]]

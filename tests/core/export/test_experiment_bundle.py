@@ -14,6 +14,7 @@ from epic import (
     NoiseSweep,
     list_experiments,
 )
+from epic.core.compilation.compilation_trace import trace_json_schema
 from epic.core.export import DecodingResults
 from tests.fixtures.rsc_cnot import (
     RSC_CNOT_CONFIG,
@@ -86,6 +87,8 @@ def test_unsampled_export_round_trips_through_a_zip(experiment, tmp_path):
     assert summary["time_steps"] == len(experiment.trace.frames)
     assert summary["sampled"] is False
     assert "visualization/viewer.html" in record.manifest["files"]
+    schema = json.loads(record.read_text("visualization/trace.schema.json"))
+    assert schema == trace_json_schema()
 
 
 def test_sampled_export_to_a_directory_keeps_results(experiment, tmp_path):

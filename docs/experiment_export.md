@@ -79,12 +79,18 @@ to `program[i].frames[0]`, or follow the animation and highlight
 
 ### `trace.json` schema (`schema_version: "epic.trace/1"`)
 
+The trace is the animation as data: the renderers below read nothing else,
+so other tools can draw it too. [trace_format.md](trace_format.md) is its
+specification (field meanings, versioning, how to derive what a frame
+shows), and every export ships its JSON Schema as
+`visualization/trace.schema.json` (`trace_json_schema()`).
+
 | Field | Content |
 |---|---|
 | `program_name`, `program_qubits` | the input program and its qubit names |
 | `program[i]` | `index, name, start, length, targets, gadgets[{id,type,tag}], primitives, frames` |
 | `primitives[j]` | `index, id, type, tag, gadget_id, gadget_tag, program_op, graph, qubits {physical index: node}, frames, lane` |
-| `nodes[n]` | `id, tag, kind (data/check), pauli, coords (as given by the code), group, xy, panel` |
+| `nodes[n]` | `id, tag, kind (data/check), pauli, coords (as given by the code), group, xy, panel, alive` |
 | `graphs[g]` | a primitive's target Tanner graph: `nodes`, `edges [[data, check, pauli]]` |
 | `panels[p]` | `title, x, y, w, h`: one region of the canvas per code system / plane / coordinate-free code |
 | `frames[k]` | `index, t, tick, primitives, program_ops, ops[{g: gate, q: physical qubits, n: nodes, p: primitive, m: measurement tag}]` |
@@ -213,6 +219,7 @@ rsc_cnot_d3/
 │   └── noisy/p=0.001.stim ...     the same with the noise model at each p
 ├── visualization/
 │   ├── trace.json                 CompilationTrace (section 1)
+│   ├── trace.schema.json          its JSON Schema (trace_format.md)
 │   ├── animation.svg
 │   ├── program.svg
 │   ├── viewer.html                open in a browser

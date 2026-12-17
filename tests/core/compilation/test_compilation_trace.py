@@ -1,6 +1,7 @@
 """CompilationTrace: frames match the compiled circuit and link back to the program."""
 
 import copy
+import json
 
 import pytest
 
@@ -15,7 +16,11 @@ from epic import (
     RotatedSurfaceCode,
 )
 from epic.core.compilation import TraceRecorder
-from epic.core.compilation.compilation_trace import TWO_QUBIT_GATES
+from epic.core.compilation.compilation_trace import (
+    TRACE_SCHEMA_VERSION,
+    TWO_QUBIT_GATES,
+    trace_json_schema,
+)
 from tests.fixtures.rsc_cnot import (
     RSC_CNOT_CONFIG,
     RSC_CNOT_OBSERVABLES,
@@ -172,6 +177,58 @@ def test_layout_places_every_node_in_its_panel_without_overlap(trace):
 
 def test_json_round_trip(trace):
     assert CompilationTrace.from_json(trace.to_json()) == trace
+
+
+def test_absent_optional_fields_round_trip(trace):
+    # to_json drops None values: every field that can be None needs a default.
+    edited = copy.deepcopy(trace)
+    edited.primitives[0].program_op = None
+    edited.primitives[0].frames = None
+    edited.program[0].frames = None
+    assert CompilationTrace.from_json(edited.to_json()) == edited
+
+
+def test_unknown_fields_are_ignored_and_other_versions_refused(trace):
+    data = json.loads(trace.to_json())
+    data["added_in_a_later_minor_change"] = [1, 2, 3]
+    assert CompilationTrace.from_json(json.dumps(data)) == trace
+    data["schema_version"] = "epic.trace/2"
+    with pytest.raises(ValueError, match="epic.trace/2"):
+        CompilationTrace.from_json(json.dumps(data))
+
+
+def _properties(schema: dict) -> list[tuple[str, dict]]:
+    """(model.field, field schema) for every field of every model of the schema."""
+    models = {"CompilationTrace": schema, **schema["$defs"]}
+    return [
+        (f"{model}.{name}", field)
+        for model, definition in models.items()
+        for name, field in definition["properties"].items()
+    ]
+
+
+def test_the_schema_describes_every_field():
+    schema = trace_json_schema()
+    assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert schema["properties"]["schema_version"]["const"] == TRACE_SCHEMA_VERSION
+    undescribed = [
+        name for name, field in _properties(schema) if not field.get("description")
+    ]
+    assert undescribed == []
+    # Descriptions are Markdown, for readers outside Python.
+    assert not any("``" in field["description"] for _, field in _properties(schema))
+    json.dumps(schema)
+
+
+def test_traces_follow_the_schema(trace):
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = trace_json_schema()
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate(json.loads(trace.to_json()), schema)
+    broken = json.loads(trace.to_json())
+    broken["frames"][0]["ops"][0]["n"] = "not a list"
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(broken, schema)
 
 
 def _two_qubit_frames(trace) -> dict[tuple[int, int], list[int]]:

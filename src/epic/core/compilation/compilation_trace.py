@@ -42,6 +42,12 @@ Schema (``schema_version`` = ``"epic.trace/1"``)::
                     the stabilizers in effect, as surgery extends and
                     restores them
 
+The models below document every field (their attribute docstrings);
+:func:`trace_json_schema` turns them into a JSON Schema, which every export
+ships as ``visualization/trace.schema.json``. ``docs/trace_format.md`` is the
+specification for readers outside EPIC: what each field means, the versioning
+rule, and how to draw a frame from the data alone.
+
 Recording is off by default and costs nothing then; see
 ``QECCompiler.compile(..., record_trace=True)``.
 """
@@ -52,7 +58,7 @@ import bisect
 from typing import TYPE_CHECKING, Any, Iterable, Literal, Mapping, Sequence
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..data_structure import (
     CheckNode,
@@ -107,88 +113,159 @@ TWO_QUBIT_GATES = CONTROLLED_GATES | frozenset(
 MEASUREMENT_GATES = frozenset({"M", "MZ", "MX", "MY", "MR", "MRZ", "MRX", "MRY"})
 
 
-class TraceNode(BaseModel):
-    """A Tanner node, placed on the 2D canvas.
+class _TraceModel(BaseModel):
+    """Base of the trace models: attribute docstrings become field descriptions.
 
-    ``alive`` lists the frames ``[first, last]`` in which the node holds a
-    qubit, one pair per allocation, in order:
+    They are the field descriptions of the JSON Schema (:func:`trace_json_schema`),
+    which an export ships next to ``trace.json``.
+    """
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+
+class TraceNode(_TraceModel):
+    """A Tanner node (a data qubit or a check), placed on the 2D canvas.
+
+    A node stands for the role a physical qubit plays, not the qubit itself:
+    the same physical qubit can be several nodes over time, and a gate is
+    drawn on its nodes (``TraceOp.n``).
+    """
+
+    id: str
+    """Unique id: a UUID, or ``qubit-<q>`` for a physical qubit ``q`` that no
+    primitive maps to a node (group ``unassigned qubits``)."""
+    tag: str
+    """Name of the node in its code or gadget, for labels and tooltips."""
+    kind: Literal["data", "check"]
+    """``data``: a data (variable) node. ``check``: a check node."""
+    pauli: str | None = None
+    """Type of a check: ``X``, ``Y`` or ``Z``. Absent for data nodes and for
+    checks without a single type."""
+    coords: list[float] | None = None
+    """Coordinates as the code gives them (2, 3 or 4 numbers), absent for codes
+    without coordinates. Informative only: draw at ``xy``."""
+    group: str = ""
+    """What the node belongs to: the variable name of the code it was allocated
+    as (``<name> (2)``, ``(3)``... for a different code allocated under a name
+    used before), or the tag of the gadget that owns it (a merge region, the
+    ancilla system of a homological measurement)."""
+    xy: tuple[float, float] = (0.0, 0.0)
+    """Position on the canvas in layout units (a renderer picks the scale);
+    origin at the top left, ``y`` pointing down. Lies inside panel ``panel``;
+    no two nodes share a position."""
+    panel: int = -1
+    """Index into ``panels`` of the panel holding the node (-1: not placed)."""
+    alive: list[tuple[int, int]] | None = None
+    """Frame spans ``[first, last]`` (inclusive, sorted, disjoint) in which the
+    node holds a qubit, one per allocation:
 
     - a code's nodes (data and checks) from the first gate on the code after
       its ``AllocCode`` to its last gate before its ``FreeCode``, or to the
       last frame if it is never freed;
     - a gadget's own nodes (the ancilla system of a homological measurement,
-      a lattice-surgery merge region, ...) from the first gate on the node
-      to the last one, the measurement that frees its qubit.
+      a lattice-surgery merge region, ...) from the first gate on the node to
+      the last one, the measurement that frees its qubit.
 
     Both spans also cover the stabilizers the node is part of, so an edge
-    never ends on a node that is not drawn. ``None`` (traces written before
-    this field existed): every frame.
-    """
-
-    id: str
-    tag: str
-    kind: Literal["data", "check"]
-    pauli: str | None = None
-    coords: list[float] | None = None
-    group: str = ""
-    xy: tuple[float, float] = (0.0, 0.0)
-    panel: int = -1
-    alive: list[tuple[int, int]] | None = None
+    never ends on a node that is not drawn. Absent (traces written before this
+    field existed): every frame."""
 
 
-class TraceGraph(BaseModel):
+class TraceGraph(_TraceModel):
     """A primitive's target Tanner graph, by node index."""
 
     nodes: list[int]
+    """Indices into ``nodes`` of the graph's nodes, sorted."""
     edges: list[tuple[int, int, str | None]]
+    """Edges ``[data, check, pauli]``, sorted: check node ``check`` acts on data
+    node ``data`` with Pauli ``pauli`` (``X``, ``Y`` or ``Z``; null if the
+    graph does not say)."""
 
 
-class TraceGadget(BaseModel):
+class TraceGadget(_TraceModel):
+    """A gadget of a program operation."""
+
     id: str
+    """Unique id (a UUID); ``primitives[j].gadget_id`` refers to it."""
     type: str
+    """Gadget class (``AllocCode``, ``InitCode``, ``HomologicalMeasurement``, ...)."""
     tag: str
+    """Gadget tag, as written in the program."""
 
 
-class TraceProgramOp(BaseModel):
+class TraceProgramOp(_TraceModel):
     """One operation of the input program (usually one gadget)."""
 
     index: int
+    """Position in ``program``."""
     name: str
+    """Name in the program; untagged operations go by their gadget class."""
     start: int
+    """Start, in steps of the program's own schedule (not circuit time)."""
     length: int
+    """Length, in steps of the program's own schedule."""
     targets: list[str]
+    """Names (entries of ``program_qubits``) of the program qubits it acts on."""
     gadgets: list[TraceGadget] = Field(default_factory=list)
+    """The gadgets it compiles to."""
     primitives: list[int] = Field(default_factory=list)
+    """Indices into ``primitives`` of the primitives compiled from it, in order."""
     frames: tuple[int, int] | None = None
+    """First and last frame with a gate of this operation (inclusive). Absent
+    for operations without gates, such as ``AllocCode`` and ``FreeCode``."""
 
 
-class TracePrimitive(BaseModel):
-    """One compiled primitive."""
+class TracePrimitive(_TraceModel):
+    """One compiled primitive: a block of circuit emitted for one gadget."""
 
     index: int
+    """Position in ``primitives`` (compilation order)."""
     id: str
+    """Unique id (a UUID)."""
     type: str
+    """Primitive class (``ExtractSyndrome``, ``ApplyGate``, ``Readout``, ...)."""
     tag: str
+    """Primitive tag."""
     gadget_id: str
+    """Id of the gadget it was compiled from (``program[i].gadgets[].id``)."""
     gadget_tag: str
-    program_op: int | None
+    """Tag of that gadget."""
+    program_op: int | None = None
+    """Index into ``program`` of the operation it belongs to; absent if none."""
     graph: int
+    """Index into ``graphs`` of the Tanner graph it acts on: the checks it
+    measures and their support, as this primitive sees them."""
     qubits: dict[int, int]
+    """``{physical qubit: node index}``: the node each of its qubits stands for
+    (in JSON the keys are decimal strings). Limited to qubits of its graph's
+    nodes and qubits its gates touch."""
     frames: tuple[int, int] | None = None
+    """First and last frame with a gate of it (inclusive); absent if it emits
+    no gate."""
     lane: int = 0
+    """Color slot. Primitives whose ``frames`` overlap get different lanes;
+    longer primitives get lower lanes. A renderer maps lanes onto its own
+    palette (the reference renderer cycles six colors)."""
 
 
-class TraceOp(BaseModel):
+class TraceOp(_TraceModel):
     """One gate of the compiled circuit (short keys: there are many of them)."""
 
     g: str
+    """Stim gate name (``CX``, ``H``, ``R``, ``M``, ``MR``, ``MX``, ...)."""
     q: list[int]
+    """Physical qubit targets, in Stim order (consecutive pairs for two-qubit
+    gates, control first for controlled gates)."""
     n: list[int]
+    """Index into ``nodes`` for each entry of ``q``: the node that qubit stands
+    for in this gate's primitive."""
     p: int
+    """Index into ``primitives`` of the primitive that emitted it; -1: none."""
     m: str | None = None
+    """Measurement tag, for a measurement whose record entry has one."""
 
 
-class TraceStabilizer(BaseModel):
+class TraceStabilizer(_TraceModel):
     """A check as one primitive measures it, and the frames it holds for.
 
     The support of check ``c`` is its edges in the graph of primitive ``p``
@@ -202,52 +279,102 @@ class TraceStabilizer(BaseModel):
     """
 
     p: int
+    """Index into ``primitives`` of the primitive measuring the check."""
     c: int
+    """Index into ``nodes`` of the check node."""
     first: int
+    """First frame in which this version holds."""
     last: int
+    """Last frame in which this version holds (inclusive)."""
 
 
-class TraceFrame(BaseModel):
+class TraceFrame(_TraceModel):
     """One time step (one TICK layer) of the compiled circuit."""
 
     index: int
+    """Position in ``frames``."""
     t: int
+    """Circuit time of the layer in the compiler's schedule: increasing from one
+    frame to the next, not necessarily by 1."""
     tick: int
+    """Number of ``TICK`` lines before this layer in the Stim circuit (noisy or
+    not), to find the layer in the ``.stim`` file."""
     ops: list[TraceOp]
+    """The gates of this layer, in Stim order."""
     primitives: list[int]
+    """Indices into ``primitives`` of those with a gate in this frame, sorted."""
     program_ops: list[int]
+    """Indices into ``program`` of their operations, sorted."""
 
 
-class TracePanel(BaseModel):
+class TracePanel(_TraceModel):
     """A rectangular region of the canvas holding one group of nodes."""
 
     title: str
+    """Caption (a code, a system of a code, a plane...)."""
     x: float
+    """Left edge, in layout units."""
     y: float
+    """Top edge, in layout units (``y`` points down)."""
     w: float
+    """Width, in layout units."""
     h: float
+    """Height, in layout units."""
 
 
-class CompilationTrace(BaseModel):
-    """Frame-by-frame record of a compiled experiment. See the module docstring."""
+class CompilationTrace(_TraceModel):
+    """Frame-by-frame record of a compiled experiment: ``trace.json``.
 
-    schema_version: str = TRACE_SCHEMA_VERSION
+    Every reference between objects is an index into one of the top-level
+    arrays, and every object's ``index`` field, where it has one, is its
+    position in its array. See ``docs/trace_format.md`` for the format.
+    """
+
+    schema_version: str = Field(
+        default=TRACE_SCHEMA_VERSION,
+        json_schema_extra={"const": TRACE_SCHEMA_VERSION},
+    )
+    """Format version, ``epic.trace/<major>``: it changes only when a reader of
+    the previous version could misread a file of the new one."""
     program_name: str = ""
+    """Name of the input program."""
     program_qubits: list[str] = Field(default_factory=list)
+    """Names of the program's (logical) qubits: those its operations act on, in
+    order of first use, then the others, sorted."""
     program: list[TraceProgramOp] = Field(default_factory=list)
+    """The program's operations, in program order."""
     primitives: list[TracePrimitive] = Field(default_factory=list)
+    """The compiled primitives, in compilation order."""
     nodes: list[TraceNode] = Field(default_factory=list)
+    """Every Tanner node a gate or a graph refers to, placed on the canvas."""
     graphs: list[TraceGraph] = Field(default_factory=list)
+    """The primitives' Tanner graphs, each distinct graph once."""
     panels: list[TracePanel] = Field(default_factory=list)
+    """Regions of the canvas: one per code system, plane or coordinate-free
+    group of nodes."""
     frames: list[TraceFrame] = Field(default_factory=list)
+    """One per time step of the circuit with at least one gate, in time order."""
     stabilizers: list[TraceStabilizer] = Field(default_factory=list)
+    """Which version of each check holds when, sorted by ``first``, then
+    ``c``, then ``p``."""
 
     def to_json(self, indent: int | None = None) -> str:
         """Serialize to JSON (``None`` fields are dropped to keep it small)."""
         return self.model_dump_json(indent=indent, exclude_none=True)
 
+    @field_validator("schema_version")
+    @classmethod
+    def _check_schema_version(cls, version: str) -> str:
+        if version != TRACE_SCHEMA_VERSION:
+            raise ValueError(
+                f"trace format {version!r} is not supported, "
+                f"this version of EPIC reads {TRACE_SCHEMA_VERSION!r}"
+            )
+        return version
+
     @classmethod
     def from_json(cls, text: str | bytes) -> "CompilationTrace":
+        """Read a trace; unknown fields are ignored, other format versions refused."""
         return cls.model_validate_json(text)
 
     def frames_of_program_op(self, index: int) -> list[int]:
@@ -265,6 +392,40 @@ class CompilationTrace(BaseModel):
             graph = self.graphs[self.primitives[stabilizer.p].graph]
             edges.extend(e for e in graph.edges if e[1] == stabilizer.c)
         return edges
+
+
+def trace_json_schema() -> dict[str, Any]:
+    """JSON Schema (draft 2020-12) of ``trace.json``, for readers outside EPIC.
+
+    Generated from the models above; their attribute docstrings are the field
+    descriptions. It describes what :meth:`CompilationTrace.from_json`
+    accepts: fields with a default may be absent (``to_json`` drops ``None``
+    values).
+    """
+    schema = CompilationTrace.model_json_schema(mode="validation")
+    schema["properties"]["schema_version"]["const"] = TRACE_SCHEMA_VERSION
+    # JSON object keys are strings: the physical qubit indices are decimal.
+    qubits = schema["$defs"]["TracePrimitive"]["properties"]["qubits"]
+    qubits["propertyNames"] = {"pattern": "^(0|[1-9][0-9]*)$"}
+    _markdown_descriptions(schema)
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": f"EPIC compilation trace ({TRACE_SCHEMA_VERSION})",
+        **{k: v for k, v in schema.items() if k != "title"},
+    }
+
+
+def _markdown_descriptions(schema: Any) -> None:
+    """Turn the reST literals (````x````) of every description into Markdown (```x```)."""
+    if isinstance(schema, dict):
+        for key, value in schema.items():
+            if key == "description" and isinstance(value, str):
+                schema[key] = value.replace("``", "`")
+            else:
+                _markdown_descriptions(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            _markdown_descriptions(item)
 
 
 def _qubit_name(qubit: Any) -> str:
