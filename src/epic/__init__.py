@@ -1,4 +1,8 @@
-"""Public package facade for epic."""
+"""Public package facade for epic.
+
+The compiler and its data model. Step-by-step traces, their SVG renderings and
+experiment export live in :mod:`epic.export`, imported on its own.
+"""
 
 from importlib.metadata import PackageNotFoundError, version
 
@@ -6,7 +10,6 @@ from . import core, modules
 from .core.compilation import (
     CompiledExperiment,
     CompilationContext,
-    CompilationTrace,
     MeasurementRecord,
     QECCompiler,
     QuantumMemory,
@@ -33,15 +36,6 @@ from .core.experiment import (
     StimLikeNoiseModel,
 )
 from .core.language import AllocCode, CodeGadget, FreeCode, LogicGadget, QECGadget
-from .core.export import (
-    DecoderSpec,
-    Experiment,
-    ExperimentSpec,
-    ExportedExperiment,
-    NoiseSweep,
-    SamplingSpec,
-    list_experiments,
-)
 from .core.qec_object import (
     Detector,
     LogicalOperator,
@@ -80,13 +74,8 @@ __all__ = [
     "CheckNode",
     "CodeGadget",
     "CompilationContext",
-    "CompilationTrace",
     "CompiledExperiment",
-    "DecoderSpec",
     "Detector",
-    "Experiment",
-    "ExperimentSpec",
-    "ExportedExperiment",
     "FreeCode",
     "GraphAlgorithm",
     "HomologicalMeasurement",
@@ -103,7 +92,6 @@ __all__ = [
     "NoiseInstruction",
     "NoiseModel",
     "NoiseSpecification",
-    "NoiseSweep",
     "NullCode",
     "Observable",
     "PauliChar",
@@ -119,7 +107,6 @@ __all__ = [
     "RSCSyndromeExtraction",
     "ReadoutCode",
     "RotatedSurfaceCode",
-    "SamplingSpec",
     "SimpleGateApplication",
     "SimpleSyndromeExtraction",
     "StabilizerCode",
@@ -131,7 +118,6 @@ __all__ = [
     "ToricCode",
     "VariableNode",
     "ZXColoringExtraction",
-    "list_experiments",
     "__version__",
     "core",
     "modules",

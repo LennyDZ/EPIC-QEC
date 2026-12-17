@@ -28,7 +28,7 @@ import math
 from typing import TYPE_CHECKING, Hashable
 
 if TYPE_CHECKING:
-    from epic.core.compilation.compilation_trace import TraceNode, TracePanel
+    from .trace import TraceNode, TracePanel
 
 PANEL_PADDING = 1.2
 PANEL_GAP = 2.0
@@ -126,7 +126,7 @@ def layout_nodes(nodes: list["TraceNode"]) -> list["TracePanel"]:
     The canvas origin is the top-left corner and ``y`` grows downwards (SVG
     convention); every panel lies in the positive quadrant.
     """
-    from epic.core.compilation.compilation_trace import TracePanel
+    from .trace import TracePanel
 
     grouped: dict[tuple[Hashable, ...], list[int]] = {}
     for index, node in enumerate(nodes):

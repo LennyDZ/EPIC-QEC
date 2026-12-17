@@ -15,7 +15,7 @@ the program to the frames that implement it, and back.
 
 Layout: every Tanner node that appears in a primitive is a ``TraceNode`` with
 2D canvas coordinates (``xy``), computed once by
-:func:`epic.core.visualization.layout.layout_nodes`. A gate's qubits are
+:func:`epic.export.layout.layout_nodes`. A gate's qubits are
 resolved to the node they stand for in that primitive (``TraceOp.n``), so a
 viewer can draw a gate without knowing anything about physical-qubit reuse.
 
@@ -60,7 +60,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ..data_structure import (
+from epic.core.data_structure import (
     CheckNode,
     PhysicalQubit,
     QProgOperation,
@@ -68,13 +68,13 @@ from ..data_structure import (
     TannerGraph,
     TannerNode,
 )
-from ..reproducibility import nodes_in_creation_order
+from epic.core.reproducibility import nodes_in_creation_order
 
 if TYPE_CHECKING:
-    from ..language import QECGadget
-    from ..qec_object import StabilizerCode
-    from ..qec_primitives.interfaces import QECPrimitive
-    from .compiled_experiment import CompiledExperiment
+    from epic.core.compilation import CompiledExperiment
+    from epic.core.language import QECGadget
+    from epic.core.qec_object import StabilizerCode
+    from epic.core.qec_primitives.interfaces import QECPrimitive
 
 TRACE_SCHEMA_VERSION = "epic.trace/1"
 
@@ -635,7 +635,7 @@ class TraceRecorder:
 
     def build(self, compiled: "CompiledExperiment") -> CompilationTrace:
         """Turn the recorded data and the compiled program into a trace."""
-        from ..visualization.layout import layout_nodes
+        from .layout import layout_nodes
 
         operations = compiled.program.operations
         measurement_by_id = compiled.record.by_measurement_id

@@ -7,7 +7,6 @@ import pytest
 
 from epic import (
     AllocCode,
-    CompilationTrace,
     FreeCode,
     InitCode,
     PauliEigenState,
@@ -15,8 +14,9 @@ from epic import (
     ReadoutCode,
     RotatedSurfaceCode,
 )
-from epic.core.compilation import TraceRecorder
-from epic.core.compilation.compilation_trace import (
+from epic.export.trace import (
+    CompilationTrace,
+    TraceRecorder,
     TRACE_SCHEMA_VERSION,
     TWO_QUBIT_GATES,
     trace_json_schema,

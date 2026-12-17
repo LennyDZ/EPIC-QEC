@@ -1,7 +1,7 @@
 """layout_nodes: panels per system, and never two nodes at the same place."""
 
-from epic.core.compilation.compilation_trace import TraceNode
-from epic.core.visualization.layout import layout_nodes
+from epic.export.trace import TraceNode
+from epic.export.layout import layout_nodes
 
 
 def _square(

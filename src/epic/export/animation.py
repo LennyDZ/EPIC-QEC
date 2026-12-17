@@ -1,4 +1,4 @@
-"""Render a :class:`~epic.core.compilation.compilation_trace.CompilationTrace` as SVG.
+"""Render a :class:`~epic.export.trace.CompilationTrace` as SVG.
 
 No Matplotlib needed: the SVG is written as text.
 
@@ -44,14 +44,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable, Sequence
 from xml.sax.saxutils import escape
 
-from epic.core.compilation.compilation_trace import (
+from .trace import (
     CONTROLLED_GATES,
     TWO_QUBIT_GATES,
     merge_spans,
 )
 
 if TYPE_CHECKING:
-    from epic.core.compilation.compilation_trace import CompilationTrace, TraceFrame
+    from .trace import CompilationTrace, TraceFrame
 
 SCALE = 22.0  # pixels per layout unit
 MARGIN = 16
@@ -522,9 +522,7 @@ def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, st
     for p, panel in enumerate(trace.panels):
         x = MARGIN + panel.x * canvas.scale
         y = canvas.top + panel.y * canvas.scale
-        title = (
-            f'<text class="s t" x="{_num(x + 2)}" y="{_num(y - 5)}">{escape(panel.title)}</text>'
-        )
+        title = f'<text class="s t" x="{_num(x + 2)}" y="{_num(y - 5)}">{escape(panel.title)}</text>'
         for first, last in canvas.panel_spans[p]:
             base.append(_timed_group(canvas, first, last, title))
 

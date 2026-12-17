@@ -13,7 +13,6 @@ from ..qec_primitives import PrimitiveCompiler
 
 from .compiled_experiment import CompiledExperiment
 from .compilation_context import CompilationContext
-from .compilation_trace import TraceRecorder
 from ..reproducibility import reproducible
 
 
@@ -174,7 +173,7 @@ class QECCompiler:
             program: Ordered gadget sequence to compile.
             visual_output_path: Optional ``.svg`` path. Records a trace (as with
                 ``record_trace``) and writes the step-by-step animation there
-                (see ``epic.core.visualization.animation``).
+                (see ``epic.export.animation``).
             show_progress: If true, print progress and the current gadget/primitive.
             log_output_path: Optional Markdown file that records compilation details
                 and an image of the input program.
@@ -215,11 +214,12 @@ class QECCompiler:
                 "- Parsing: not required",
             )
 
-        recorder = (
-            TraceRecorder()
-            if record_trace or visual_output_path is not None
-            else None
-        )
+        recorder = None
+        if record_trace or visual_output_path is not None:
+            # The trace and its renderers live in epic.export, loaded only when asked for.
+            from epic.export.trace import TraceRecorder
+
+            recorder = TraceRecorder()
         if recorder is not None:
             recorder.set_program(program)
 
@@ -427,7 +427,7 @@ class QECCompiler:
                 update={"trace": recorder.build(compiled_experiment)}
             )
             if visual_output_path is not None:
-                from epic.core.visualization.animation import write_animation_svg
+                from epic.export.animation import write_animation_svg
 
                 write_animation_svg(compiled_experiment.trace, visual_output_path)
         if log_path is not None:

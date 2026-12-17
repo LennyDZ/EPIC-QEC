@@ -9,7 +9,7 @@ This page is the format specification for such tools. It covers:
 - how to compute what a frame shows, which the file leaves for the reader to derive;
 - which parts of the animation are data and which are style.
 
-Every field is also described in a JSON Schema. Each export ships it next to the trace as `visualization/trace.schema.json`. From Python it is `epic.core.compilation.compilation_trace.trace_json_schema()`. It is generated from the models in [`compilation_trace.py`](../src/epic/core/compilation/compilation_trace.py), so it is always in step with the code.
+Every field is also described in a JSON Schema. Each export ships it next to the trace as `visualization/trace.schema.json`. From Python it is `epic.export.trace_json_schema()`. It is generated from the models in [`epic/export/trace.py`](../src/epic/export/trace.py), so it is always in step with the code.
 
 ## Files
 
@@ -110,7 +110,7 @@ const working = (p, k) => {
 ```
 
 **Gates.** The targets of a two-qubit gate come in consecutive pairs: `(n[0], n[1])`, `(n[2], n[3])`, and so on. The control comes first for controlled gates.
-- Two-qubit gates are Stim's two-qubit gates (`CX`, `CZ`, `SWAP`, `ISWAP`, `SQRT_XX`, ..., `MXX`, `MYY`, `MZZ`; see `TWO_QUBIT_GATES` in `compilation_trace.py`).
+- Two-qubit gates are Stim's two-qubit gates (`CX`, `CZ`, `SWAP`, `ISWAP`, `SQRT_XX`, ..., `MXX`, `MYY`, `MZZ`; see `TWO_QUBIT_GATES` in `epic/export/trace.py`).
 - Every other gate acts on each node of `n` on its own.
 - A measurement (`M`, `MX`, `MR`, ...) of a data qubit ends the stabilizers that qubit supports. The `stabilizers` spans already account for this.
 
@@ -129,7 +129,7 @@ A renderer is free to choose anything that isn't in the file:
 | stabilizers in effect, node and panel lifetimes | how edges are drawn (the reference renderer draws graphs with more than 150 edges lighter) |
 | frame order, `t`, `tick` | playback speed, captions |
 
-The reference renderer is `epic.core.visualization.animation` (see [experiment_export.md](experiment_export.md#renderings-epiccorevisualizationanimation)). To check another renderer, compare a few frames side by side with `render_frame_svg(trace, k)` on the same `trace.json`.
+The reference renderer is `epic.export.animation` (see [experiment_export.md](experiment_export.md#renderings-epicexportanimation)). To check another renderer, compare a few frames side by side with `render_frame_svg(trace, k)` on the same `trace.json`.
 
 ## Validating a file
 

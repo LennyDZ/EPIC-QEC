@@ -1,5 +1,5 @@
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -8,7 +8,6 @@ from ..qec_object import Detector, Observable, Measurement
 from ..data_structure import PhysicalQubit, QProgOperation, QuantumProgram
 from ..experiment import NoiseModel
 
-from .compilation_trace import CompilationTrace
 from .measurement_record import MeasurementRecord
 
 _MEASUREMENT_GATES = {"M", "MX", "MY", "MZ", "MRX", "MRY", "MRZ"}
@@ -103,9 +102,10 @@ class CompiledExperiment(BaseModel):
     # When True, to_stim_program writes instructions and detectors in a canonical order.
     reproducible: bool = True
 
-    # Step-by-step record of the compilation, when compiled with record_trace=True
-    # (see epic.core.compilation.compilation_trace).
-    trace: CompilationTrace | None = None
+    # Step-by-step record of the compilation, when compiled with record_trace=True:
+    # an epic.export.trace.CompilationTrace (typed Any so that core does not import
+    # epic.export).
+    trace: Any = None
 
     def _rec_negative_index(self, measurement: Measurement) -> int:
         """Return the Stim ``rec`` offset for a recorded measurement."""

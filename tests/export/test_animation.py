@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from epic import QECCompiler
-from epic.core.visualization.animation import (
+from epic.export.animation import (
     render_animation_svg,
     render_frame_svg,
     render_program_svg,
@@ -116,7 +116,7 @@ def test_frame_svg_draws_only_the_stabilizers_holding_then(trace):
 
 
 def test_one_step_operations_stay_visible_in_the_program_map(trace):
-    from epic.core.visualization.animation import SHORT_BOX
+    from epic.export.animation import SHORT_BOX
 
     short = [op for op in trace.program if op.frames and op.frames[0] == op.frames[1]]
     assert short  # the readouts
@@ -134,7 +134,7 @@ def test_one_step_operations_stay_visible_in_the_program_map(trace):
 
 
 def test_program_map_labels_of_a_row_do_not_overlap():
-    from epic.core.visualization.animation import _place_label
+    from epic.export.animation import _place_label
 
     taken: list[tuple[float, float]] = []
     bounds = (0.0, 500.0)
@@ -151,7 +151,7 @@ def test_program_map_labels_of_a_row_do_not_overlap():
 
 
 def test_one_and_two_step_operations_are_markers_at_any_width():
-    from epic.core.visualization.animation import _map_box
+    from epic.export.animation import _map_box
 
     def x_of(frame):
         return 20.0 * frame  # wide steps: even one step is wider than SHORT_BOX
@@ -205,7 +205,7 @@ def test_a_merge_region_is_drawn_only_while_allocated(trace):
 def test_a_panel_is_drawn_while_one_of_its_nodes_is(trace):
     # Give the merge region a panel of its own (as codes without coordinates
     # get), and check that the panel comes and goes with it.
-    from epic.core.compilation.compilation_trace import TracePanel
+    from epic.export.trace import TracePanel
 
     trace = trace.model_copy(deep=True)
     trace.panels.append(TracePanel(title="region only", x=0, y=0, w=1, h=1))
@@ -213,5 +213,10 @@ def test_a_panel_is_drawn_while_one_of_its_nodes_is(trace):
     for node in region:
         node.panel = len(trace.panels) - 1
     [(first, last)] = region[0].alive
-    for k, shown in ((first - 1, False), (first, True), (last, True), (last + 1, False)):
+    for k, shown in (
+        (first - 1, False),
+        (first, True),
+        (last, True),
+        (last + 1, False),
+    ):
         assert ("region only" in _texts(render_frame_svg(trace, k))) is shown

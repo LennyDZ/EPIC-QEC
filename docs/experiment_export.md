@@ -15,7 +15,7 @@ Two pieces, built on top of each other:
 
 ```python
 from epic import QECCompiler
-from epic.core.visualization.animation import write_animation_svg
+from epic.export import write_animation_svg
 
 compiled = QECCompiler(config).compile(program, record_trace=True)
 trace = compiled.trace                      # a CompilationTrace
@@ -128,7 +128,7 @@ another group's coordinates (both homological measurements of the HGP CNOT
 put their ancilla system at the same spot of system (0, 1)), its group gets
 a panel of its own next to the first.
 
-### Renderings (`epic.core.visualization.animation`)
+### Renderings (`epic.export.animation`)
 
 | Function | Output |
 |---|---|
@@ -166,16 +166,18 @@ merge that has not started), and its gates of this step are drawn in its
 color: a line with a dot (control) and a ring (target) for CX, a labelled
 ring for single-qubit gates (H, R reset, M measurement, MR, ...).
 
-## 2. Experiment export (`epic.core.export`)
+## 2. Experiment export (`epic.export`)
 
 ```python
-from epic import (DecoderSpec, Experiment, ExperimentSpec, ExportedExperiment,
-                  NoiseSweep, SamplingSpec, list_experiments)
+from epic.export import (DecoderSpec, Experiment, ExperimentKind, ExperimentSpec,
+                         ExportedExperiment, NoiseSweep, SamplingSpec,
+                         list_experiments)
 
 spec = ExperimentSpec(
     name="rsc_cnot_d3",
     description="Lattice-surgery CNOT between rotated surface code patches.",
-    tags={"code": "rotated_surface", "distance": 3, "gadget": "CNOT"},
+    kind=ExperimentKind.CLIFFORD,
+    custom={"gadget": "CNOT", "schedule": ["MZZ_ac", "MXX_ct"]},
     compiler_config=config,
     observables=[["readout_LZ_control_rsc2_lq_0"],
                  ["rsc_surgery_MZZ_ac", "readout_LZ_ancilla_rsc1_lq_0",
@@ -191,8 +193,23 @@ if __name__ == "__main__":          # sinter's worker processes need this in scr
     experiment.export("benchmarks/rsc_cnot_d3.zip")
 ```
 
+What the experiment is, in `experiment.json`:
+
+| Field | Content |
+|---|---|
+| `name` | unique, usable as a file name |
+| `description` | a sentence or two |
+| `kind` | `memory`, `stability`, `clifford` (Clifford logic), `t_factory` (magic-state / T factory), `clifford_t` (T and Clifford gates), `other` |
+| `code` | `{family, n, k, d}` of the code protecting the logical qubits (`d` null if unknown). Left out, `Experiment.compile` fills it in when every code the program allocates has the same parameters |
+| `custom` | free-form JSON fields of the experiment: `{"rounds": 5, "basis": "Z"}` for a memory experiment, a schedule, a protocol, ... |
+| `noise` | the sweep: `p_values`, `model`, `knobs`, and `description`, generated from the noise rules the model applies (override it to name the model, e.g. `"SI1000"`) |
+
 - `NoiseSweep` sets each knob of `StimLikeNoiseModel` to `factor * p` (default:
-  uniform circuit noise, every knob equal to `p`).
+  uniform circuit noise, every knob equal to `p`). The generated description
+  lists each rule, e.g. `DEPOLARIZE2(p) after CX, CY, CZ, SWAP`. Noise is
+  attached to those gates only: a qubit with no gate in a layer gets none.
+  `before_round_data_depolarization` is refused: `StimLikeNoiseModel` accepts
+  it but does not apply it yet.
 - `DecoderSpec(name=...)` names a sinter decoder. Decoders sinter does not ship
   (e.g. BP+OSD) are passed at run time with
   `experiment.sample(custom_decoders={"bposd": SinterBpOsdDecoder(...)})`;
@@ -204,13 +221,14 @@ if __name__ == "__main__":          # sinter's worker processes need this in scr
   `extra_files={"program/build.py": source}` adds files (e.g. the script that
   built the program; the program objects themselves are not serialized).
 - An experiment can be exported without sampling: the results are then absent
-  and `summary.sampled` is `false`.
+  and `summary.sampling.sampled` is `false`.
 
 ### Layout of an export
 
 ```
 rsc_cnot_d3/
-├── manifest.json                  format + version, software versions, summary,
+├── manifest.json                  format + version, software versions, summary
+│                                  (program and circuit metrics, sampling totals),
 │                                  size and SHA-256 of every other file
 ├── experiment.json                the ExperimentSpec
 ├── README.md                      summary, results table, file list
@@ -230,11 +248,13 @@ rsc_cnot_d3/
     └── logical_error_rate.svg     the curves (needs Matplotlib)
 ```
 
-`manifest.json` → `summary` holds the headline numbers: physical qubits,
-detectors, observables, measurements, ticks, time steps, primitives, program
-operations, graphlike distance (length of the shortest graphlike logical
-error, an upper bound on the circuit distance), and total shots and errors once
-sampled.
+`manifest.json` → `summary` measures the program (`epic.export.metrics`):
+
+| Group | Fields |
+|---|---|
+| `program` | `logical_qubits`, `operations` and `operations_by_type` (gadget classes), `depth` (program steps), `primitives` and `primitives_by_type`, `codes` (`name, family, n, k, d` of every `AllocCode`) |
+| `circuit` | `physical_qubits`, `depth` (time steps with a gate), `gates` with `single_qubit_gates`, `two_qubit_gates`, `measurements`, `resets` (an `MR` is both) and `gate_counts` by Stim name, `spacetime_volume` (qubits × depth), `detectors`, `observables`, `graphlike_distance` (length of the shortest graphlike logical error under the noise at the largest p, an upper bound on the circuit distance) |
+| `sampling` | `sampled`, and once sampled `total_shots`, `total_errors`, `total_seconds` |
 
 `logical_error_rate.json`:
 
@@ -263,17 +283,23 @@ record = ExportedExperiment.load("benchmarks/rsc_cnot_d3.zip")   # checks SHA-25
 record.spec, record.manifest["summary"], record.results
 record.circuit(), record.circuit(p=1e-3), record.trace(), record.stats()
 
-rows = list_experiments("benchmarks/")    # one row per export: path, name, tags, summary
+rows = list_experiments("benchmarks/")    # one row per export
 ```
 
 A benchmark library is a directory of exports; `list_experiments` indexes it
-from the manifests and specs alone, and `tags` carry whatever the library
-should be searchable by (code family, distance, gadget, schedule, ...).
+from the manifests and specs alone. A row holds the path, `name`,
+`description`, `kind`, `code`, `custom`, the noise description, the creation
+time and the summary groups (`program`, `circuit`, `sampling`).
+
+[`examples/surface_code_memory.py`](../examples/surface_code_memory.py)
+builds such a library: Z-basis memory experiments on rotated surface codes of
+several distances, sampled over a noise sweep.
 
 ## Current limits and next steps
 
 - One export is one compiled circuit. A threshold study (several distances) is
-  several exports with a shared tag; the library groups them.
+  several exports sharing `kind`, `code.family` and `custom`; the library
+  groups them.
 - Noise sweeps use `StimLikeNoiseModel` only; other noise models need a
   serializable description first.
 - The program is stored as its trace (names, gadget types and tags, timing),

@@ -1,16 +1,20 @@
 """Exportable experiments: one program, compiled, sampled and decoded, in one file.
 
 An *experiment* is a compiled program plus everything needed to benchmark it:
-which observables to track, a noise sweep, the decoders and how many shots to
-take. It is described by a serializable :class:`ExperimentSpec`; the program
-itself (Python objects) is not serialized, but its compiled form is, as a Stim
-circuit and as a step-by-step trace.
+what it is (name, description, kind, code, custom fields), which observables
+to track, a noise sweep, the decoders and how many shots to take. It is
+described by a serializable :class:`~epic.export.spec.ExperimentSpec`; the
+program itself (Python objects) is not serialized, but its compiled form is, as
+a Stim circuit and as a step-by-step trace, with metrics of its size
+(:mod:`epic.export.metrics`).
 
 Typical use::
 
     spec = ExperimentSpec(
         name="rsc_cnot_d3",
-        tags={"code": "rotated_surface", "distance": 3, "gadget": "CNOT"},
+        description="Lattice-surgery CNOT between two d=3 rotated surface code patches.",
+        kind=ExperimentKind.CLIFFORD,
+        custom={"gadget": "CNOT", "schedule": "MZZ then MXX"},
         compiler_config=config,
         observables=[["readout_LZ_control_rsc2_lq_0"], [...]],
         noise=NoiseSweep(p_values=[1e-3, 2e-3, 5e-3]),
@@ -26,7 +30,8 @@ Typical use::
 
 Layout of an export (a directory, or the same tree in a ``.zip``)::
 
-    manifest.json                format version, software versions, summary,
+    manifest.json                format version, software versions, summary
+                                 (program and circuit metrics, sampling totals),
                                  and the size and SHA-256 of every other file
     experiment.json              the ExperimentSpec
     README.md                    human-readable summary
@@ -60,129 +65,21 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
-from ..compilation import CompiledExperiment, QECCompiler
-from ..compilation.compilation_trace import CompilationTrace, trace_json_schema
-from ..experiment import NoiseModel, StimLikeNoiseModel
+from epic.core.compilation import CompiledExperiment, QECCompiler
+from epic.core.data_structure import QuantumProgram
+from .metrics import allocated_codes, circuit_metrics, program_gadgets, program_metrics
+from .spec import CodeParameters, ExperimentSpec
+from .trace import CompilationTrace, trace_json_schema
 
 if TYPE_CHECKING:
     import sinter
 
-    from ..data_structure import QuantumProgram
-    from ..language import QECGadget
+    from epic.core.language import QECGadget
 
 FORMAT_NAME = "epic-experiment"
-FORMAT_VERSION = "0.1"
-
-_STIM_LIKE_KNOBS = {
-    "after_clifford_depolarization",
-    "after_reset_flip_probability",
-    "before_measure_flip_probability",
-    "before_round_data_depolarization",
-}
-
-
-# -- specification -------------------------------------------------------------
-
-
-class NoiseSweep(BaseModel):
-    """The physical error rates to sample, and the noise model at each of them.
-
-    Each knob of :class:`StimLikeNoiseModel` is set to ``factor * p``; a knob
-    left out is off. The default is uniform circuit noise on gates, resets
-    and measurements (those three knobs equal to ``p``); add
-    ``before_round_data_depolarization`` for idle noise on data qubits.
-    """
-
-    p_values: list[float]
-    model: str = "StimLikeNoiseModel"
-    knobs: dict[str, float] = Field(
-        default_factory=lambda: {
-            "after_clifford_depolarization": 1.0,
-            "after_reset_flip_probability": 1.0,
-            "before_measure_flip_probability": 1.0,
-        }
-    )
-
-    @field_validator("p_values")
-    @classmethod
-    def _check_p_values(cls, values: list[float]) -> list[float]:
-        if not values:
-            raise ValueError("p_values must not be empty.")
-        if any(not 0 <= p <= 1 for p in values):
-            raise ValueError("Every p must be in [0, 1].")
-        return values
-
-    @field_validator("model")
-    @classmethod
-    def _check_model(cls, model: str) -> str:
-        if model != "StimLikeNoiseModel":
-            raise ValueError("Only 'StimLikeNoiseModel' sweeps are supported for now.")
-        return model
-
-    @field_validator("knobs")
-    @classmethod
-    def _check_knobs(cls, knobs: dict[str, float]) -> dict[str, float]:
-        unknown = set(knobs) - _STIM_LIKE_KNOBS
-        if unknown:
-            raise ValueError(
-                f"Unknown noise knobs {sorted(unknown)}; expected some of {sorted(_STIM_LIKE_KNOBS)}."
-            )
-        return knobs
-
-    def noise_model(self, p: float) -> NoiseModel:
-        """The noise model at physical error rate ``p``."""
-        return StimLikeNoiseModel.from_stim_like_probabilities(
-            **{knob: factor * p for knob, factor in self.knobs.items()}
-        )
-
-
-class DecoderSpec(BaseModel):
-    """A sinter decoder, by name.
-
-    Built-in sinter decoders (``"pymatching"``, ``"fusion_blossom"``, ...) work
-    as is. Others are passed to :meth:`Experiment.sample` as
-    ``custom_decoders={name: decoder}``; ``options`` records how that decoder
-    was configured, for the reader of the export.
-    """
-
-    name: str = "pymatching"
-    options: dict[str, Any] = Field(default_factory=dict)
-
-
-class SamplingSpec(BaseModel):
-    """When sinter stops sampling each (p, decoder) point."""
-
-    max_shots: int = 100_000
-    max_errors: int = 100
-    num_workers: int = 4
-
-
-class ExperimentSpec(BaseModel):
-    """Everything about an experiment except the program objects themselves."""
-
-    name: str
-    description: str = ""
-    tags: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Free-form metadata for the benchmark library (code, distance, gadget, ...).",
-    )
-    compiler_config: dict[str, Any]
-    observables: list[list[str]] = Field(
-        description="Observable tags to combine, as for CompiledExperiment.to_stim_program."
-    )
-    noise: NoiseSweep
-    decoders: list[DecoderSpec] = Field(default_factory=lambda: [DecoderSpec()])
-    sampling: SamplingSpec = Field(default_factory=SamplingSpec)
-
-    @field_validator("name")
-    @classmethod
-    def _check_name(cls, name: str) -> str:
-        if not name or any(c in name for c in '/\\:*?"<>|'):
-            raise ValueError("name must be non-empty and usable as a file name.")
-        return name
-
+FORMAT_VERSION = "0.2"
 
 # -- results -----------------------------------------------------------------
 
@@ -279,6 +176,8 @@ class Experiment:
 
     spec: ExperimentSpec
     compiled: CompiledExperiment
+    codes: list[dict[str, Any]] = field(default_factory=list)
+    """Every code the program allocates: name, family, n, k, d."""
     stats: list["sinter.TaskStats"] = field(default_factory=list)
     _circuits: dict[float | None, str] = field(default_factory=dict, repr=False)
 
@@ -288,9 +187,23 @@ class Experiment:
         spec: ExperimentSpec,
         program: "QuantumProgram | list[QECGadget]",
     ) -> "Experiment":
-        """Compile ``program`` with the spec's compiler config, recording a trace."""
-        compiled = QECCompiler(spec.compiler_config).compile(program, record_trace=True)
-        return cls(spec=spec, compiled=compiled)
+        """Compile ``program`` with the spec's compiler config, recording a trace.
+
+        If ``spec.code`` is not set and every code the program allocates has
+        the same parameters, the spec gets those.
+        """
+        gadgets = program_gadgets(program)
+        codes = allocated_codes(gadgets)
+        if spec.code is None:
+            distinct = {(c["family"], c["n"], c["k"], c["d"]) for c in codes}
+            if len(distinct) == 1:
+                family, n, k, d = distinct.pop()
+                spec = spec.model_copy(
+                    update={"code": CodeParameters(family=family, n=n, k=k, d=d)}
+                )
+        source = program if isinstance(program, QuantumProgram) else gadgets
+        compiled = QECCompiler(spec.compiler_config).compile(source, record_trace=True)
+        return cls(spec=spec, compiled=compiled, codes=codes)
 
     @property
     def trace(self) -> CompilationTrace:
@@ -359,29 +272,30 @@ class Experiment:
         return DecodingResults.from_stats(self.stats) if self.stats else None
 
     def summary(self, compute_distance: bool = True) -> dict[str, Any]:
-        """Headline numbers about the compiled circuit (and the sampling, if done)."""
+        """Size of the program and its circuit, and of the sampling once done.
+
+        ``circuit`` is :func:`~epic.export.metrics.circuit_metrics` of the
+        noiseless circuit, plus ``graphlike_distance`` (the length of the
+        shortest graphlike logical error under the noise model at the largest
+        p, an upper bound on the circuit distance; None if not computed).
+        ``program`` is :func:`~epic.export.metrics.program_metrics`.
+        """
         import stim
 
-        noiseless = stim.Circuit(self.circuit())
-        trace = self.compiled.trace
-        summary: dict[str, Any] = {
-            "physical_qubits": noiseless.num_qubits,
-            "detectors": noiseless.num_detectors,
-            "observables": noiseless.num_observables,
-            "measurements": noiseless.num_measurements,
-            "ticks": noiseless.num_ticks,
-            "time_steps": len(trace.frames) if trace else None,
-            "primitives": len(trace.primitives) if trace else None,
-            "program_operations": len(trace.program) if trace else None,
-            "graphlike_distance": (
-                self.graphlike_distance() if compute_distance else None
-            ),
-            "sampled": bool(self.stats),
-        }
+        circuit = circuit_metrics(stim.Circuit(self.circuit()))
+        circuit["graphlike_distance"] = (
+            self.graphlike_distance() if compute_distance else None
+        )
+        sampling: dict[str, Any] = {"sampled": bool(self.stats)}
         if self.stats:
-            summary["total_shots"] = sum(s.shots for s in self.stats)
-            summary["total_errors"] = sum(s.errors for s in self.stats)
-        return summary
+            sampling["total_shots"] = sum(s.shots for s in self.stats)
+            sampling["total_errors"] = sum(s.errors for s in self.stats)
+            sampling["total_seconds"] = round(sum(s.seconds for s in self.stats), 3)
+        return {
+            "program": program_metrics(self.trace, self.codes),
+            "circuit": circuit,
+            "sampling": sampling,
+        }
 
     # -- export --------------------------------------------------------------
 
@@ -393,7 +307,7 @@ class Experiment:
         extra_files: Mapping[str, str | bytes] | None = None,
     ) -> dict[str, bytes]:
         """Every file of the export, by path (see the module docstring)."""
-        from epic.core.visualization.animation import (
+        from .animation import (
             render_animation_svg,
             render_frame_svg,
             render_program_svg,
@@ -560,19 +474,45 @@ def _readme(
     results: DecodingResults | None,
     paths: Sequence[str],
 ) -> str:
+    program, circuit = summary["program"], summary["circuit"]
     lines = [f"# {spec.name}", ""]
     if spec.description:
         lines += [spec.description, ""]
-    if spec.tags:
-        lines += ["Tags: " + ", ".join(f"`{k}={v}`" for k, v in spec.tags.items()), ""]
-    lines += ["## Circuit", ""]
-    lines += [f"- {key.replace('_', ' ')}: {value}" for key, value in summary.items()]
+    lines += [f"- Kind: {spec.kind.value}"]
+    if spec.code is not None:
+        family = f" ({spec.code.family})" if spec.code.family else ""
+        lines += [f"- Code: {spec.code}{family}"]
+    lines += [f"- {key}: {value}" for key, value in spec.custom.items()]
+    lines += ["", "## Program", ""]
+    lines += [
+        f"- Logical qubits: {program['logical_qubits']}",
+        f"- Operations: {program['operations']} ("
+        + ", ".join(f"{n} {name}" for name, n in program["operations_by_type"].items())
+        + ")",
+        f"- Depth: {program['depth']} program steps",
+        f"- Primitives: {program['primitives']}",
+    ]
+    lines += [
+        f"- Code `{c['name']}`: {CodeParameters.model_validate(c)} ({c['family']})"
+        for c in program["codes"]
+    ]
+    lines += ["", "## Circuit", ""]
+    lines += [
+        f"- Physical qubits: {circuit['physical_qubits']}",
+        f"- Depth: {circuit['depth']} time steps",
+        f"- Gates: {circuit['gates']} ({circuit['two_qubit_gates']} two-qubit, "
+        f"{circuit['single_qubit_gates']} single-qubit, {circuit['measurements']} "
+        f"measurements, {circuit['resets']} resets)",
+        f"- Space-time volume: {circuit['spacetime_volume']} qubit-steps",
+        f"- Detectors: {circuit['detectors']}, observables: {circuit['observables']}",
+    ]
+    if circuit.get("graphlike_distance") is not None:
+        lines += [f"- Graphlike distance: {circuit['graphlike_distance']}"]
     lines += [
         "",
         "## Noise and decoding",
         "",
-        f"- Noise model: {spec.noise.model}, knobs "
-        + ", ".join(f"{k} = {f:g}·p" for k, f in spec.noise.knobs.items()),
+        f"- Noise: {spec.noise.description}",
         "- p: " + ", ".join(_p_label(p) for p in spec.noise.p_values),
         "- Decoders: " + ", ".join(d.name for d in spec.decoders),
         f"- Sampling: up to {spec.sampling.max_shots} shots or {spec.sampling.max_errors} errors per point",
@@ -688,8 +628,10 @@ class ExportedExperiment:
 def list_experiments(root: str | Path) -> list[dict[str, Any]]:
     """Index every export (directory or zip) under ``root``.
 
-    Returns one row per export with its path, name, tags and summary, read
-    from the manifest and spec only (no checksum verification).
+    Returns one row per export, read from the manifest and spec only (no
+    checksum verification): path, name, description, kind, code, custom,
+    noise (its description), created, and the summary (program, circuit,
+    sampling).
     """
     root = Path(root)
     candidates = sorted(
@@ -701,11 +643,16 @@ def list_experiments(root: str | Path) -> list[dict[str, Any]]:
             record = ExportedExperiment.load(candidate, verify=False)
         except (ValueError, KeyError, zipfile.BadZipFile, json.JSONDecodeError):
             continue
+        spec = record.spec
         rows.append(
             {
                 "path": str(candidate),
-                "name": record.spec.name,
-                "tags": record.spec.tags,
+                "name": spec.name,
+                "description": spec.description,
+                "kind": spec.kind.value,
+                "code": spec.code.model_dump() if spec.code else None,
+                "custom": spec.custom,
+                "noise": spec.noise.description,
                 "created": record.manifest.get("created"),
                 **record.manifest.get("summary", {}),
             }
