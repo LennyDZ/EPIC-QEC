@@ -151,6 +151,10 @@ class CompilationContext:
         else:
             self._output_program.add_operation(instruction)
 
+    def output_operation_count(self) -> int:
+        """Number of operations in the output program so far."""
+        return len(self._output_program.operations)
+
     def get_observable_by_id(self, obs_id: UUID) -> Observable:
         """Return an observable by UUID."""
         if obs_id not in self._uuid_memory:
@@ -174,6 +178,21 @@ class CompilationContext:
         Register a code, its logical qubits, and their logical operators.
         Allocate physical qubits for the data qubits nodes
         """
+        if code_varname in self._naming_registry:
+            raise ValueError(
+                f"Code '{code_varname}' is already allocated; free it first."
+            )
+        if any(
+            self.quantum_memory.is_allocated(node)
+            for node in code.tanner_graph.variable_nodes
+        ):
+            # Nodes are identified by id, so two live allocations of one code
+            # object would share their physical qubits.
+            raise ValueError(
+                f"Cannot allocate '{code_varname}': its code object is already "
+                "allocated under another name. Free that code first, or "
+                "allocate a separately built code."
+            )
         # Work on an internal deep copy so compile-time logical-operator/frame
         # updates never mutate user-provided code objects reused across runs.
         code_copy = code.model_copy(deep=True)

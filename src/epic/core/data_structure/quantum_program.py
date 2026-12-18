@@ -103,6 +103,12 @@ class QuantumProgram(BaseModel):
             self.operations.append((QProgOperation(name="alloc_code", length=0, targets=[], implementation=qubit), self.depth))
             qubit = ProgramQubit(name=qubit.code_varname)
 
+        if qubit in self.qubits:
+            # Already known (a physical qubit allocated again after being
+            # freed, say): keep its timeline, so new operations on it are
+            # scheduled after its earlier ones.
+            return qubit
+
         self.qubits.add(qubit)
         self.qubits_latest_usage[qubit] = 0
         self.width += 1
@@ -122,12 +128,18 @@ class QuantumProgram(BaseModel):
 
         return [self.add_qubit() for _ in range(count)]
 
-    def add_operation(self, operation: "QProgOperation | QuantumProgram") -> None:
+    def add_operation(
+        self, operation: "QProgOperation | QuantumProgram", not_before: int = 0
+    ) -> None:
         """
         Add a quantum operation to the program.
 
+        The operation starts as soon as all its target qubits are free, and not
+        before ``not_before``.
+
         Args:
             operation (QProgOperation | QuantumProgram): The quantum operation or sub-program to be added.
+            not_before (int): Earliest start time (ignored for a sub-program).
         """
         if isinstance(operation, QuantumProgram):
             for qubit in operation.qubits:
@@ -150,7 +162,7 @@ class QuantumProgram(BaseModel):
         targets = operation.targets
         op_length = operation.length
 
-        earliest_open_position = 0
+        earliest_open_position = not_before
         for qubit in targets:
             if qubit is None or qubit not in self.qubits:
                 self.add_qubit(qubit)
