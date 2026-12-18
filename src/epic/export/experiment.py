@@ -1,7 +1,8 @@
 """Exportable experiments: one program, compiled, sampled and decoded, in one file.
 
 An *experiment* is a compiled program plus everything needed to benchmark it:
-what it is (name, description, kind, code, custom fields), which observables
+what it is (name, author, description, kind, code and its construction,
+custom fields), which observables
 to track, a noise sweep, the decoders and how many shots to take. It is
 described by a serializable :class:`~epic.export.spec.ExperimentSpec`; the
 program itself (Python objects) is not serialized, but its compiled form is, as
