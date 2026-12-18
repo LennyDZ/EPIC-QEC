@@ -175,6 +175,7 @@ from epic.export import (DecoderSpec, Experiment, ExperimentKind, ExperimentSpec
 
 spec = ExperimentSpec(
     name="rsc_cnot_d3",
+    author="Jane Doe",
     description="Lattice-surgery CNOT between rotated surface code patches.",
     kind=ExperimentKind.CLIFFORD,
     custom={"gadget": "CNOT", "schedule": ["MZZ_ac", "MXX_ct"]},
@@ -198,9 +199,10 @@ What the experiment is, in `experiment.json`:
 | Field | Content |
 |---|---|
 | `name` | unique, usable as a file name |
+| `author` | who made the experiment: a person, several people or a team (free text) |
 | `description` | a sentence or two |
 | `kind` | `memory`, `stability`, `clifford` (Clifford logic), `t_factory` (magic-state / T factory), `clifford_t` (T and Clifford gates), `other` |
-| `code` | `{family, n, k, d}` of the code protecting the logical qubits (`d` null if unknown). Left out, `Experiment.compile` fills it in when every code the program allocates has the same parameters |
+| `code` | `{family, construction, n, k, d}` of the code protecting the logical qubits (`d` null if unknown). `construction` says how the code was built, as a string (`"hypergraph product"`, `"lifted product"`, `"bivariate bicycle"`, ...), null if not stated. Left out, `Experiment.compile` fills `code` in when every code the program allocates has the same parameters, with no construction: a code does not record how it was built, so give it yourself with `code=CodeParameters.of(hgp_code, construction="hypergraph product")` |
 | `custom` | free-form JSON fields of the experiment: `{"rounds": 5, "basis": "Z"}` for a memory experiment, a schedule, a protocol, ... |
 | `noise` | the sweep: `p_values`, `model`, `knobs`, an optional `label` (e.g. `"SI1000-like"`), and `description`, computed from the noise rules the model applies, so it always matches the circuits |
 
@@ -290,11 +292,11 @@ A benchmark library is a directory of exports; `list_experiments` indexes it
 from the manifests and specs alone. `ExportedExperiment.load` refuses an export of another
 format version (`manifest.format_version`, now `0.2`) with a clear error, and
 `list_experiments` skips it with a warning. A row holds the path, `name`,
-`description`, `kind`, `code`, `custom`, the noise description, the creation
+`author`, `description`, `kind`, `code`, `custom`, the noise description, the creation
 time and the summary groups (`program`, `circuit`, `sampling`).
 
 [`examples/surface_code_memory.py`](../examples/surface_code_memory.py)
-builds such a library: Z-basis memory experiments on rotated surface codes of
+builds such a library: Z- and X-basis memory experiments on rotated surface codes of
 several distances, sampled over a noise sweep.
 
 ## Current limits and next steps

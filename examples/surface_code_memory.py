@@ -75,10 +75,12 @@ def memory_spec(
     basis: str = "Z",
     p_values: list[float] = P_VALUES,
     sampling: SamplingSpec | None = None,
+    author: str = "",
 ) -> ExperimentSpec:
     _, _, prepared = _BASES[basis]
     return ExperimentSpec(
         name=f"rsc_memory_{basis.lower()}_d{distance}",
+        author=author,
         description=(
             f"{basis}-basis memory on a distance-{distance} rotated surface code: "
             f"prepare {prepared}, {distance} rounds of syndrome extraction, "
@@ -111,6 +113,7 @@ def main() -> None:
         "--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2)
     )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--author", default="", help="recorded in each export")
     args = parser.parse_args()
 
     # The qec package sets the root logger to DEBUG on import.
@@ -122,7 +125,7 @@ def main() -> None:
     written: list[Experiment] = []
     for basis in args.bases:
         for distance in args.distances:
-            spec = memory_spec(distance, basis, sampling=sampling)
+            spec = memory_spec(distance, basis, sampling=sampling, author=args.author)
             experiment = Experiment.compile(spec, memory_program(distance, basis))
             print(
                 f"{spec.name}: sampling {len(spec.noise.p_values)} points", flush=True

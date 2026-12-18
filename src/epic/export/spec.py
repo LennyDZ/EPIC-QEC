@@ -1,8 +1,9 @@
 """What an experiment is: the serializable part of an export (``experiment.json``).
 
-:class:`ExperimentSpec` says what was run and how it is benchmarked: a name and
-description, the kind of experiment, the code it protects its logical qubits
-with (``[[n, k, d]]``), free-form experiment parameters, the compiler config,
+:class:`ExperimentSpec` says what was run and how it is benchmarked: a name, an
+author and a description, the kind of experiment, the code it protects its
+logical qubits with (``[[n, k, d]]`` and how the code was built), free-form
+experiment parameters, the compiler config,
 the observables, the noise sweep, the decoders and the shot budget. The program
 itself (Python objects) is not serialized; its compiled form is (Stim circuits
 and the step-by-step trace, see :mod:`epic.export.experiment`).
@@ -39,10 +40,15 @@ class ExperimentKind(str, Enum):
 
 
 class CodeParameters(BaseModel):
-    """``[[n, k, d]]`` of a code, and the code's family."""
+    """``[[n, k, d]]`` of a code, its family, and how it was built."""
 
     family: str = ""
     """Code family (``RotatedSurfaceCode``, ``CSSCode`` for an HGP code, ...)."""
+    construction: str | None = None
+    """How the code was built, if it comes from a general construction
+    (``"hypergraph product"``, ``"lifted product"``, ``"bivariate bicycle"``,
+    ...); None if not stated. A code does not record it, so give it to
+    :meth:`of` (``Experiment.compile`` leaves it None when it fills in the code)."""
     n: int
     """Physical (data) qubits."""
     k: int
@@ -51,9 +57,18 @@ class CodeParameters(BaseModel):
     """Distance; None if unknown."""
 
     @classmethod
-    def of(cls, code: "StabilizerCode") -> "CodeParameters":
-        """The parameters a code declares (``d = 0`` reads as unknown)."""
-        return cls(family=type(code).__name__, n=code.n, k=code.k, d=code.d or None)
+    def of(
+        cls, code: "StabilizerCode", construction: str | None = None
+    ) -> "CodeParameters":
+        """The parameters a code declares (``d = 0`` reads as unknown), and the
+        ``construction`` it was built with, if given."""
+        return cls(
+            family=type(code).__name__,
+            construction=construction,
+            n=code.n,
+            k=code.k,
+            d=code.d or None,
+        )
 
     def __str__(self) -> str:
         d = self.d if self.d is not None else "?"
@@ -191,13 +206,17 @@ class ExperimentSpec(BaseModel):
 
     name: str
     """Unique name, usable as a file name (``rsc_memory_d5``)."""
+    author: str = ""
+    """Who made the experiment: a person, several people or a team (free text)."""
     description: str = ""
     """What the experiment does, in a sentence or two."""
     kind: ExperimentKind
     """What the experiment benchmarks (memory, Clifford logic, T factory, ...)."""
     code: CodeParameters | None = None
     """The code protecting the logical qubits. ``Experiment.compile`` fills it in
-    when the program allocates codes with a single ``[[n, k, d]]``."""
+    when the program allocates codes with a single ``[[n, k, d]]``; to record
+    the construction, set it yourself:
+    ``CodeParameters.of(code, construction="hypergraph product")``."""
     custom: dict[str, JsonValue] = Field(default_factory=dict)
     """Experiment-specific fields, free-form: rounds of a memory experiment,
     basis, schedule, distillation protocol, ..."""

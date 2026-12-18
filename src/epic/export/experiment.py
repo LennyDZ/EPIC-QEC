@@ -191,7 +191,8 @@ class Experiment:
         """Compile ``program`` with the spec's compiler config, recording a trace.
 
         If ``spec.code`` is not set and every code the program allocates has
-        the same parameters, the spec gets those.
+        the same parameters, the spec gets those (with no ``construction``:
+        set ``spec.code`` yourself to record one).
         """
         gadgets = program_gadgets(program)
         codes = allocated_codes(gadgets)
@@ -479,10 +480,12 @@ def _readme(
     lines = [f"# {spec.name}", ""]
     if spec.description:
         lines += [spec.description, ""]
+    if spec.author:
+        lines += [f"- Author: {spec.author}"]
     lines += [f"- Kind: {spec.kind.value}"]
     if spec.code is not None:
-        family = f" ({spec.code.family})" if spec.code.family else ""
-        lines += [f"- Code: {spec.code}{family}"]
+        about = ", ".join(x for x in (spec.code.family, spec.code.construction) if x)
+        lines += [f"- Code: {spec.code}" + (f" ({about})" if about else "")]
     lines += [f"- {key}: {value}" for key, value in spec.custom.items()]
     lines += ["", "## Program", ""]
     lines += [
@@ -640,9 +643,9 @@ def list_experiments(root: str | Path) -> list[dict[str, Any]]:
     """Index every export (directory or zip) under ``root``.
 
     Returns one row per export, read from the manifest and spec only (no
-    checksum verification): path, name, description, kind, code, custom,
-    noise (its description), created, and the summary (program, circuit,
-    sampling).
+    checksum verification): path, name, author, description, kind, code
+    (with its construction), custom, noise (its description), created, and the
+    summary (program, circuit, sampling).
     """
     root = Path(root)
     candidates = sorted(
@@ -662,6 +665,7 @@ def list_experiments(root: str | Path) -> list[dict[str, Any]]:
             {
                 "path": str(candidate),
                 "name": spec.name,
+                "author": spec.author,
                 "description": spec.description,
                 "kind": spec.kind.value,
                 "code": spec.code.model_dump() if spec.code else None,

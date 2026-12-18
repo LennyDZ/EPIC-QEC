@@ -106,7 +106,10 @@ def allocated_codes(gadgets: Iterable["QECGadget"]) -> list[dict[str, Any]]:
     from epic.core.language import AllocCode
 
     return [
-        {"name": g.code_varname, **CodeParameters.of(g.target_code).model_dump()}
+        {
+            "name": g.code_varname,
+            **CodeParameters.of(g.target_code).model_dump(exclude={"construction"}),
+        }
         for g in gadgets
         if isinstance(g, AllocCode)
     ]

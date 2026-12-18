@@ -32,6 +32,7 @@ P_VALUES = [1e-3, 5e-3]
 def experiment() -> Experiment:
     spec = ExperimentSpec(
         name="rsc_cnot_d3",
+        author="EPIC test suite",
         description="Lattice-surgery CNOT over three d=3 rotated surface code patches.",
         kind=ExperimentKind.CLIFFORD,
         custom={"gadget": "CNOT", "schedule": ["MZZ_ac", "MXX_ct"]},
@@ -131,6 +132,25 @@ def test_compile_fills_in_the_code_when_the_program_has_one_kind(experiment):
     ]
 
 
+def test_a_stated_code_construction_is_kept_and_reported(experiment, tmp_path):
+    code = RotatedSurfaceCode.from_distance(3, system_coordinate=(0, 0), code_name="c")
+    stated = CodeParameters.of(code, construction="test construction")
+    assert stated == CodeParameters(
+        family="RotatedSurfaceCode", construction="test construction", n=9, k=1, d=3
+    )
+    spec = experiment.spec.model_copy(update={"name": "stated_code", "code": stated})
+    compiled = Experiment.compile(spec, rsc_cnot_program())
+    assert compiled.spec.code == stated
+    assert all("construction" not in c for c in compiled.codes)
+
+    record = ExportedExperiment.load(
+        compiled.export(tmp_path / "stated.zip", compute_distance=False)
+    )
+    assert record.spec.code == stated
+    readme = record.read_text("README.md")
+    assert "- Code: [[9,1,3]] (RotatedSurfaceCode, test construction)" in readme
+
+
 def test_compile_leaves_the_code_unset_for_mixed_codes():
     small = RotatedSurfaceCode.from_distance(3, system_coordinate=(0, 0), code_name="a")
     large = RotatedSurfaceCode.from_distance(5, system_coordinate=(0, 1), code_name="b")
@@ -208,6 +228,7 @@ def test_unsampled_export_round_trips_through_a_zip(experiment, tmp_path):
     assert summary["sampling"]["sampled"] is False
     readme = record.read_text("README.md")
     assert "- Kind: clifford" in readme and "[[9,1,3]]" in readme
+    assert "- Author: EPIC test suite" in readme
     assert "DEPOLARIZE2(p)" in readme
     assert "visualization/viewer.html" in record.manifest["files"]
     schema = json.loads(record.read_text("visualization/trace.schema.json"))
@@ -255,7 +276,14 @@ def test_list_experiments_indexes_directories_and_zips(experiment, tmp_path):
     rows = list_experiments(tmp_path)
     assert sorted(row["path"].rsplit("/", 1)[-1] for row in rows) == ["a", "b.zip"]
     assert rows[0]["kind"] == "clifford"
-    assert rows[0]["code"] == {"family": "RotatedSurfaceCode", "n": 9, "k": 1, "d": 3}
+    assert rows[0]["author"] == "EPIC test suite"
+    assert rows[0]["code"] == {
+        "family": "RotatedSurfaceCode",
+        "construction": None,
+        "n": 9,
+        "k": 1,
+        "d": 3,
+    }
     assert rows[0]["custom"]["gadget"] == "CNOT"
     assert rows[0]["circuit"]["depth"] > 0
     json.dumps(rows)
