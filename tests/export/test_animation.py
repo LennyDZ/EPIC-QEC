@@ -1,6 +1,7 @@
 # AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """SVG and HTML renderings of a CompilationTrace."""
 
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -13,6 +14,8 @@ from epic.export.animation import (
     render_viewer_html,
     write_frame_svgs,
 )
+from epic.export.trace import TracePosition
+from tests.fixtures.qubit_positions import grid, place_qubits
 from tests.fixtures.rsc_cnot import RSC_CNOT_CONFIG, rsc_cnot_program
 
 SVG = "{http://www.w3.org/2000/svg}"
@@ -229,3 +232,117 @@ def test_a_panel_is_drawn_while_one_of_its_nodes_is(trace):
         (last + 1, False),
     ):
         assert ("region only" in _texts(render_frame_svg(trace, k))) is shown
+
+
+# -- physical qubits: labels in the code view, and the device view ------------
+
+
+@pytest.fixture(scope="module")
+def placed_trace():
+    """The CNOT with qubits on a grid (as a memory with a layout would place
+    them), and qubit 0 moving left of the grid at frame 40."""
+    patch = pytest.MonkeyPatch()
+    place_qubits(patch, grid(columns=8, pitch=2.5))
+    try:
+        trace = (
+            QECCompiler(RSC_CNOT_CONFIG)
+            .compile(rsc_cnot_program(), record_trace=True)
+            .trace
+        )
+    finally:
+        patch.undo()
+    trace.qubits[0].track.append(TracePosition(frame=40, coords=[-2.5, 0.0]))
+    return trace
+
+
+def _ids(svg_text: str) -> set[str]:
+    return {el.get("id") for el in ET.fromstring(svg_text).iter() if el.get("id")}
+
+
+def _numbers(root: ET.Element) -> dict[str, tuple[str, str]]:
+    """Qubit index labels of the device view: index -> (x, y) of its site."""
+    return {
+        t.text: (t.get("x"), t.get("y"))
+        for t in root.iter(f"{SVG}text")
+        if t.text and t.text.isdigit()
+    }
+
+
+def test_code_view_labels_each_node_with_its_qubit(trace):
+    hidden = ET.fromstring(render_animation_svg(trace))
+    assert "qlabels" not in hidden.get("class")
+    labels = [t.text for t in hidden.iter(f"{SVG}text") if t.get("class") == "ql"]
+    assert len(labels) == sum(len(q.roles) for q in trace.qubits)
+    shown = ET.fromstring(render_frame_svg(trace, 70, qubit_labels=True))
+    assert "qlabels" in shown.get("class")
+    in_frame = {t.text for t in shown.iter(f"{SVG}text") if t.get("class") == "ql"}
+    assert in_frame == {
+        f"q{q.index}"
+        for q in trace.qubits
+        for role in q.roles
+        if role.first <= 70 <= role.last
+    }
+
+
+def test_device_view_without_positions_lays_qubits_out_in_index_order(trace):
+    svg = render_animation_svg(trace, view="device")
+    root = ET.fromstring(svg)
+    assert root.get("data-view") == "device"
+    assert "index order" in svg
+    assert [g.get("id") for g in _frames(svg)] == [
+        f"df{i}" for i in range(len(trace.frames))
+    ]
+    hrefs = {el.get("href")[1:] for el in root.iter(f"{SVG}use")}
+    assert hrefs <= _ids(svg)
+    # Its ids differ from the code view's, so both fit in one page.
+    assert not _ids(svg) & _ids(render_animation_svg(trace))
+    used = [str(q.index) for q in trace.qubits if q.roles]
+    assert sorted(_numbers(root), key=int) == used
+
+
+def test_device_view_draws_gates_between_qubit_positions(placed_trace):
+    k, op = next(
+        (frame.index, op)
+        for frame in placed_trace.frames
+        for op in frame.ops
+        if op.g == "CX" and 0 not in op.q
+    )
+    svg = render_frame_svg(placed_trace, k, view="device")
+    assert "where the quantum memory places them" in svg
+    at = _numbers(ET.fromstring(svg))
+    (ax, ay), (bx, by) = at[str(op.q[0])], at[str(op.q[1])]
+    assert f"M{ax} {ay}L{bx} {by}" in svg
+
+
+def test_device_view_shows_a_move(placed_trace):
+    svg = render_animation_svg(placed_trace, view="device")
+    with_moves = [
+        g.get("id")
+        for g in _frames(svg)
+        if any(p.get("class") == "mv" for p in g.iter(f"{SVG}path"))
+    ]
+    assert with_moves == ["df40"]
+
+    def x_of_qubit_0(k: int) -> float:
+        root = ET.fromstring(render_frame_svg(placed_trace, k, view="device"))
+        return float(_numbers(root)["0"][0])
+
+    assert x_of_qubit_0(41) < x_of_qubit_0(39)  # moved left of the grid
+
+
+def test_viewer_offers_qubit_labels_and_the_device_view_with_positions(
+    trace, placed_trace
+):
+    plain = render_viewer_html(trace)
+    assert plain.count('class="epic-anim') == 1
+    assert 'id="v-qubits"' in plain and 'data-pick="device"' not in plain
+    placed = render_viewer_html(placed_trace)
+    assert placed.count('class="epic-anim') == 2
+    assert 'data-pick="device"' in placed
+    ids = re.findall(r'\bid="([^"]+)"', placed)
+    assert len(ids) == len(set(ids))
+
+
+def test_unknown_view_is_refused(trace):
+    with pytest.raises(ValueError, match="view"):
+        render_animation_svg(trace, view="hardware")

@@ -42,6 +42,10 @@ Schema (``schema_version`` = ``"epic.trace/1"``)::
                     from frame first to frame last (see TraceStabilizer):
                     the stabilizers in effect, as surgery extends and
                     restores them
+    qubits[q]       physical qubit q (its Stim index): roles [{node, first,
+                    last}] (which node it stands for, when) and track
+                    [{frame, coords}] (where it is from which frame on, as
+                    the quantum memory places it; absent without positions)
 
 The models below document every field (their attribute docstrings);
 :func:`trace_json_schema` turns them into a JSON Schema, which every export
@@ -289,6 +293,52 @@ class TraceStabilizer(_TraceModel):
     """Last frame in which this version holds (inclusive)."""
 
 
+class TraceRole(_TraceModel):
+    """What a physical qubit stands for during a span of frames."""
+
+    node: int
+    """Index into ``nodes`` of the node the qubit stands for."""
+    first: int
+    """Frame of the qubit's first gate as that node."""
+    last: int
+    """Frame of its last gate as that node (inclusive)."""
+
+
+class TracePosition(_TraceModel):
+    """Where a physical qubit is, from one frame on."""
+
+    frame: int
+    """First frame in which the qubit is at ``coords``."""
+    coords: list[float]
+    """Position as the quantum memory gives it (``PhysicalQubit.position``),
+    in the memory's own units and with as many numbers as it uses; renderers
+    draw the first two, ``y`` pointing up."""
+
+
+class TraceQubit(_TraceModel):
+    """One physical qubit: what it stands for over time, and where it is.
+
+    Nodes are what a gate acts on in the code; qubits are the hardware that
+    stands for them. One qubit can stand for several nodes over time (it is
+    freed and reallocated), and in the future a memory may also place qubits
+    under its own rules or move them: ``track`` records that.
+    """
+
+    index: int
+    """Stim index of the qubit, as in ``frames[].ops[].q``: ``qubits[q]``
+    describes qubit ``q``."""
+    roles: list[TraceRole] = Field(default_factory=list)
+    """The nodes the qubit stands for, in time order: one entry per run of
+    gates acting on it as the same node, from the first of those gates to the
+    last. Between two entries the qubit has no gate (free, or idle). Empty for
+    a qubit no gate acts on."""
+    track: list[TracePosition] | None = None
+    """Where the qubit is, in time order: at ``coords`` from ``frame`` until
+    the next entry's frame, and at the first entry's position before it. A
+    second entry is a move, seen at the first gate after it. Absent when the
+    quantum memory gives no positions (the default memory gives none)."""
+
+
 class TraceFrame(_TraceModel):
     """One time step (one TICK layer) of the compiled circuit."""
 
@@ -358,6 +408,10 @@ class CompilationTrace(_TraceModel):
     stabilizers: list[TraceStabilizer] = Field(default_factory=list)
     """Which version of each check holds when, sorted by ``first``, then
     ``c``, then ``p``."""
+    qubits: list[TraceQubit] = Field(default_factory=list)
+    """Every physical qubit, by Stim index (``qubits[q]`` is qubit ``q``): the
+    nodes it stands for over time, and its position if the quantum memory
+    gives one. Empty in traces written before this field existed."""
 
     def to_json(self, indent: int | None = None) -> str:
         """Serialize to JSON (``None`` fields are dropped to keep it small)."""
@@ -385,6 +439,31 @@ class CompilationTrace(_TraceModel):
     def stabilizers_at(self, frame: int) -> list[TraceStabilizer]:
         """The stabilizers that hold in ``frame``."""
         return [s for s in self.stabilizers if s.first <= frame <= s.last]
+
+    def has_positions(self) -> bool:
+        """Whether any qubit has a recorded position (``TraceQubit.track``)."""
+        return any(q.track for q in self.qubits)
+
+    def position_at(self, qubit: int, frame: int) -> list[float] | None:
+        """Where ``qubit`` is in ``frame`` (None: no position recorded)."""
+        track = self.qubits[qubit].track if qubit < len(self.qubits) else None
+        if not track:
+            return None
+        position = track[0].coords
+        for entry in track:
+            if entry.frame > frame:
+                break
+            position = entry.coords
+        return position
+
+    def node_of_qubit_at(self, qubit: int, frame: int) -> int | None:
+        """The node ``qubit`` stands for in ``frame`` (None: between its roles)."""
+        if qubit >= len(self.qubits):
+            return None
+        for role in self.qubits[qubit].roles:
+            if role.first <= frame <= role.last:
+                return role.node
+        return None
 
     def edges_at(self, frame: int) -> list[tuple[int, int, str | None]]:
         """Tanner edges ``(data, check, pauli)`` of the stabilizers holding in ``frame``."""
@@ -697,16 +776,20 @@ class TraceRecorder:
             tick_of_start[start] = ticks
 
         ops_by_start: dict[int, list[TraceOp]] = {}
+        # Positions the gates' qubits carry: (start, op index, qubit, coords).
+        placed: list[tuple[int, int, int, tuple[float, ...]]] = []
         for op_index, (operation, start) in enumerate(operations):
             if operation.name == "tick":
                 continue
             owner = self._op_owner.get(op_index)
             primitive = self._primitives[owner] if owner is not None else None
-            qubits = [
-                t.integer_index
-                for t in operation.targets
-                if isinstance(t, PhysicalQubit)
-            ]
+            targets = [t for t in operation.targets if isinstance(t, PhysicalQubit)]
+            qubits = [t.integer_index for t in targets]
+            placed.extend(
+                (start, op_index, t.integer_index, tuple(t.position))
+                for t in targets
+                if t.position
+            )
             measurement = None
             if operation.measurement_id is not None:
                 found = measurement_by_id.get(operation.measurement_id)
@@ -781,6 +864,10 @@ class TraceRecorder:
                 )
 
         _assign_lanes(self._primitives)
+        frame_of_start = {frame.t: frame.index for frame in frames}
+        qubits = _qubit_records(
+            frames, [(frame_of_start[s], i, q, c) for s, i, q, c in placed]
+        )
         panels = layout_nodes(self._nodes)
         stabilizers = _stabilizer_timeline(frames, self._primitives, self._graphs)
         self._set_lifetimes(frames, stabilizers)
@@ -795,6 +882,7 @@ class TraceRecorder:
             panels=panels,
             frames=frames,
             stabilizers=stabilizers,
+            qubits=qubits,
         )
 
     def _set_lifetimes(
@@ -870,6 +958,40 @@ def merge_spans(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
         else:
             merged.append((first, last))
     return merged
+
+
+def _qubit_records(
+    frames: list[TraceFrame],
+    placed: list[tuple[int, int, int, tuple[float, ...]]],
+) -> list[TraceQubit]:
+    """What each physical qubit stands for over time, and where it is.
+
+    ``placed`` lists the positions the gates' qubits carry, as ``(frame, op
+    index, qubit, coords)``. A qubit's position is read from every gate on it
+    (``PhysicalQubit.position``), so a memory that moves a qubit (gives it a
+    new position) shows the move at the qubit's first gate after it.
+    """
+    count = 1 + max((q for f in frames for op in f.ops for q in op.q), default=-1)
+    qubits = [TraceQubit(index=q) for q in range(count)]
+    for frame in frames:
+        for op in frame.ops:
+            for q, n in zip(op.q, op.n):
+                roles = qubits[q].roles
+                if roles and roles[-1].node == n:
+                    roles[-1].last = frame.index
+                else:
+                    roles.append(TraceRole(node=n, first=frame.index, last=frame.index))
+    for frame, _, q, coords in sorted(placed):
+        track = qubits[q].track
+        if track is None:
+            track = qubits[q].track = []
+        if track and track[-1].coords == list(coords):
+            continue
+        if track and track[-1].frame == frame:
+            track[-1].coords = list(coords)  # two positions in one step: keep the last
+        else:
+            track.append(TracePosition(frame=frame, coords=list(coords)))
+    return qubits
 
 
 def _stabilizer_timeline(

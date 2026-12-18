@@ -43,6 +43,8 @@ Layout of an export (a directory, or the same tree in a ``.zip``)::
     visualization/trace.schema.json
                                  JSON Schema of trace.json (docs/trace_format.md)
     visualization/animation.svg  one frame per circuit time step
+    visualization/device.svg     the physical qubits at their positions, if
+                                 the quantum memory gives positions
     visualization/program.svg    program map
     visualization/viewer.html    self-contained player (slider + program list)
     visualization/frames/        optional, one static SVG per frame
@@ -338,8 +340,12 @@ class Experiment:
             "visualization/trace.schema.json", json.dumps(trace_json_schema(), indent=2)
         )
         put("visualization/animation.svg", animation)
+        device = None
+        if trace.has_positions():
+            device = render_animation_svg(trace, view="device")
+            put("visualization/device.svg", device)
         put("visualization/program.svg", render_program_svg(trace))
-        put("visualization/viewer.html", render_viewer_html(trace, animation))
+        put("visualization/viewer.html", render_viewer_html(trace, animation, device))
         if frames:
             for frame in trace.frames:
                 put(

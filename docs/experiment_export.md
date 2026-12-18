@@ -51,6 +51,17 @@ side). Which qubit the allocator hands back never changes the picture. A gate
 no primitive claims (none today) uses the last primitive emitted before it
 on that qubit.
 
+The physical qubits are recorded too, for when it matters which qubit is
+which. `trace.qubits[q]` is the qubit with Stim index `q`: its `roles` say
+which node it stands for and when (from its first gate as that node to its
+last), and its `track` says where it is, read from `PhysicalQubit.position`
+on every gate. The default memory gives no positions, so `track` is absent
+today. A memory that places qubits under its own rules only has to set
+`PhysicalQubit.position`, and one that moves a qubit gives it a new position:
+the trace then records the move from the qubit's next gate on.
+`trace.node_of_qubit_at(q, k)` and `trace.position_at(q, k)` answer "what is
+qubit `q` doing at step `k`, and where is it".
+
 The same holds for codes. A code allocated again after `FreeCode` keeps its
 Tanner nodes, so it is drawn where it was, and its stabilizers start again
 with its next syndrome extraction (its readout ended the previous ones). A
@@ -97,6 +108,7 @@ shows), and every export ships its JSON Schema as
 | `panels[p]` | `title, x, y, w, h`: one region of the canvas per code system / plane / coordinate-free code |
 | `frames[k]` | `index, t, tick, primitives, program_ops, ops[{g: gate, q: physical qubits, n: nodes, p: primitive, m: measurement tag}]` |
 | `stabilizers[s]` | `p, c, first, last`: check `c`, with its edges in primitive `p`'s graph, holds from frame `first` to `last` |
+| `qubits[q]` | `index, roles[{node, first, last}], track[{frame, coords}]`: physical qubit `q`, the nodes it stands for and when, and where it is (absent without positions) |
 
 `lane` is a color slot: primitives that overlap in time get different lanes.
 `xy` is in layout units (a viewer chooses the scale); `y` points down.
@@ -137,7 +149,23 @@ a panel of its own next to the first.
 | `render_animation_svg` / `write_animation_svg` | one animated SVG with every frame; plays in any browser, also in `<img>` |
 | `render_frame_svg` / `write_frame_svgs` | static SVG of one frame / one file per frame (for figures) |
 | `render_program_svg` | program map: program qubits as rows, operations as boxes over their frames; operations of one or two steps (readouts) as dark markers, at least 7 px wide and named beside them, at any zoom |
-| `render_viewer_html` | single-file player: slider, play/pause, arrow keys, clickable program list |
+| `render_viewer_html` | single-file player: slider, play/pause, arrow keys, clickable program list, a "physical qubits" box, and a Code / Device switch when the trace has qubit positions |
+
+Two views, picked with `view=` in the animation and frame renderers:
+
+- `view="code"` (default): Tanner nodes on their panels; gates are drawn on
+  the nodes their qubits stand for. Each node also carries its physical
+  qubit (`q<index>`) while the qubit stands for it. These labels are hidden
+  unless the `<svg>` has the class `qlabels`: `qubit_labels=True` sets it, and
+  the viewer's "physical qubits" box toggles it.
+- `view="device"`: the physical qubits where the quantum memory places them
+  (`trace.qubits[].track`, `y` up, the two closest qubits 28 px apart), or in
+  index order when it gives no positions. Each qubit is a ring with its Stim
+  index; while it stands for a node, the ring holds that node's mark (circle
+  for data, colored square for a check). Gates are drawn between qubits, and a
+  qubit that moves gets a dashed line from its old position in the step it
+  arrives. Its element ids start with `d`, so it can share a page with the
+  code view.
 
 The animated SVG stays small because the static part (panels, nodes,
 the program map) is drawn once and each frame only adds what changes.
@@ -150,8 +178,8 @@ freed), so a patch stays while it idles between gadgets; a gadget's own nodes
 (a merge region, the ancilla system of a homological measurement) from the
 first gate on them, the reset, to the last, the measurement that frees their
 qubits. A panel is drawn while one of its nodes is. For the d=3 lattice-surgery CNOT of `getting_started.ipynb`
-(51 qubits, 111 steps) it is 204 kB, 12 kB compressed; the trace JSON is
-110 kB, 11 kB compressed.
+(51 qubits, 111 steps) it is 213 kB, 13 kB compressed; the trace JSON is
+118 kB, 11 kB compressed.
 
 Each frame is `<g class="f" id="f<k>" data-t data-tick data-prims data-ops>`.
 To drive the animation from a page that inlines the SVG, add the class
@@ -243,6 +271,7 @@ rsc_cnot_d3/
 │   ├── trace.json                 CompilationTrace (section 1)
 │   ├── trace.schema.json          its JSON Schema (trace_format.md)
 │   ├── animation.svg
+│   ├── device.svg                 the device view; only if qubits have positions
 │   ├── program.svg
 │   ├── viewer.html                open in a browser
 │   └── frames/frame_0000.svg ...  only with frames=True
@@ -310,6 +339,10 @@ several distances, sampled over a noise sweep.
   serializable description first.
 - The program is stored as its trace (names, gadget types and tags, timing),
   not as Python objects. `extra_files` can carry the source that built it.
+- No quantum memory sets `PhysicalQubit.position` yet, so the device view
+  lays qubits out in index order. A move is seen at the qubit's next gate:
+  the compiler has no move instruction, so a move with no gate after it is
+  not recorded.
 - Detectors are not yet linked to frames. Each detector's last measurement is
   in the trace (`ops[].m` holds measurement tags), so a viewer could show
   detection events per step.

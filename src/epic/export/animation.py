@@ -25,6 +25,17 @@ No Matplotlib needed: the SVG is written as text.
   and the list of program operations; clicking an operation jumps to its
   frames. A starting point for a richer (e.g. React) viewer.
 
+Two views (``view=`` in the animation and frame renderers):
+
+- ``"code"`` (default): Tanner nodes on their panels, gates drawn on the nodes
+  their qubits stand for. Each node also carries its physical qubit
+  (``q<index>``) while the qubit stands for it, shown when the ``<svg>`` has
+  the class ``qlabels`` (``qubit_labels=True``, or the viewer's toggle).
+- ``"device"``: the physical qubits where the quantum memory places them
+  (:attr:`~epic.export.trace.TraceQubit.track`), or in index order without
+  positions; what each qubit stands for over time, gates between qubits, and
+  a dashed line for each move. Its ids start with ``d``.
+
 Reading a frame: circles are data qubits, squares are checks (red X, blue Z),
 drawn while allocated: a code from its first gate to its free, a gadget's
 ancilla system from its first gate to the measurement that frees it.
@@ -41,6 +52,7 @@ labelled ring for single-qubit gates (H, R reset, M measurement, MR, ...).
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Iterable, Sequence
 from xml.sax.saxutils import escape
@@ -52,12 +64,15 @@ from .trace import (
 )
 
 if TYPE_CHECKING:
-    from .trace import CompilationTrace, TraceFrame
+    from .trace import CompilationTrace, TraceFrame, TraceOp
 
 SCALE = 22.0  # pixels per layout unit
 MARGIN = 16
 MIN_WIDTH = 640
 DENSE_GRAPH_EDGES = 150
+QUBIT_SPACING = 28.0  # device view: pixels between the two closest qubits (at SCALE)
+MAX_STAGE_WIDTH = 1400.0  # device view: widest stage, in pixels
+STAGE_PAD = 18.0  # device view: room around the qubits, in pixels
 FONT = "system-ui,-apple-system,'Segoe UI',sans-serif"
 
 # Primitive colors (categorical slots of the dataviz reference palette, minus
@@ -182,6 +197,7 @@ def _style(
     hold: float,
     animate: bool,
     lengths: Iterable[int] = (),
+    prefix: str = "",
 ) -> str:
     lanes_light = "".join(
         f".l{i}{{color:{light}}}" for i, (light, _) in enumerate(LANE_COLORS)
@@ -216,6 +232,10 @@ def _style(
         ".pm{fill:var(--map);stroke:var(--line)}.pk{fill:var(--ink2);stroke:none}"
         ".pa{fill:none;stroke:var(--ink);stroke-width:1.5}"
         ".cur{fill:var(--ink);opacity:.18}"
+        ".ql{font-size:7px;fill:var(--ink2);display:none}.qlabels .ql{display:inline}"
+        ".qo{stroke:var(--line);stroke-width:13;stroke-linecap:round;fill:none}"
+        ".qi{stroke:var(--panel);stroke-width:9;stroke-linecap:round;fill:none}"
+        ".mv{stroke:var(--ink2);stroke-width:1.2;stroke-dasharray:3 3;fill:none}"
     )
     if animate:
         total = max(frame_count * duration + hold, 1e-3)
@@ -236,7 +256,7 @@ def _style(
             )
         css += (
             "@media (prefers-reduced-motion:reduce){.f,.st{animation:none}"
-            "#f0,.st.z{visibility:visible}}"
+            f"#{prefix}f0,.st.z{{visibility:visible}}}}"
             ".manual .f,.manual .st{animation:none;visibility:hidden}"
             ".manual .f.on,.manual .st.on{visibility:visible}"
         )
@@ -246,18 +266,28 @@ def _style(
 
 
 class _Canvas:
-    """Geometry shared by every renderer: node pixels, header and map boxes."""
+    """Geometry shared by every renderer: header, stage, legend and program map.
 
-    def __init__(self, trace: "CompilationTrace", scale: float = SCALE) -> None:
+    This is the code view: Tanner nodes on their panels, gates drawn on the
+    nodes their qubits stand for. :class:`_DeviceCanvas` draws the physical
+    qubits instead. ``prefix`` starts every element id, so two renderings can
+    share one HTML page.
+    """
+
+    view = "code"
+
+    def __init__(
+        self, trace: "CompilationTrace", scale: float = SCALE, prefix: str = ""
+    ) -> None:
         self.trace = trace
         self.scale = scale
-        max_x = max((p.x + p.w for p in trace.panels), default=0.0)
-        max_y = max((p.y + p.h for p in trace.panels), default=0.0)
-        self.width = max(MIN_WIDTH, int(max_x * scale) + 2 * MARGIN)
+        self.prefix = prefix
+        stage_width, stage_height = self.stage_size()
+        self.width = max(MIN_WIDTH, int(stage_width) + 2 * MARGIN)
         most_active = max((len(f.primitives) for f in trace.frames), default=0)
         self.header_height = 44 + 15 * most_active + 22
         self.top = self.header_height
-        self.canvas_height = int(max_y * scale)
+        self.canvas_height = int(stage_height)
         self.legend_y = self.top + self.canvas_height + 22
         self.map_top = self.legend_y + 34
         self.map_label_width = min(
@@ -279,8 +309,8 @@ class _Canvas:
         self.stabilizers_of: dict[int, list] = {}
         for stabilizer in trace.stabilizers:
             self.stabilizers_of.setdefault(stabilizer.p, []).append(stabilizer)
-        # Halo paths (node sets) used by the frames, emitted once in <defs>.
-        self.halos: dict[frozenset[int], str] = {}
+        # Halo paths (point sets) used by the frames, emitted once in <defs>.
+        self.halos: dict[frozenset[tuple[str, str]], str] = {}
         labels = sorted(
             {
                 _glyph_label(op.g)
@@ -289,7 +319,7 @@ class _Canvas:
                 if not _is_two_qubit(op.g, op.n)
             }
         )
-        self.glyphs = {label: f"k{i}" for i, label in enumerate(labels)}
+        self.glyphs = {label: self.ref(f"k{i}") for i, label in enumerate(labels)}
         # Set by _svg: the frame of a static render (None: animated) and the
         # seconds per frame. Timed elements add their length (in frames) to
         # ``lengths``, for which the CSS needs a keyframe rule.
@@ -304,6 +334,37 @@ class _Canvas:
         self.panel_spans = [
             merge_spans(spans_of_panel.get(p, [])) for p in range(len(trace.panels))
         ]
+
+    def ref(self, name: str) -> str:
+        """Element id ``name``, with this rendering's prefix."""
+        return f"{self.prefix}{name}"
+
+    def stage_size(self) -> tuple[float, float]:
+        """Width and height of the stage (the drawing under the header), in pixels."""
+        max_x = max((p.x + p.w for p in self.trace.panels), default=0.0)
+        max_y = max((p.y + p.h for p in self.trace.panels), default=0.0)
+        return max_x * self.scale, max_y * self.scale
+
+    def points(self, op: "TraceOp", frame: "TraceFrame") -> list[tuple[str, str]]:
+        """Where each target of ``op`` is drawn in ``frame``."""
+        return [self.xy(n) for n in op.n]
+
+    def working_points(
+        self, primitive: int, frame: "TraceFrame"
+    ) -> set[tuple[str, str]]:
+        """Where the qubits ``primitive`` works on in ``frame`` are (its halo)."""
+        return {self.xy(n) for n in self.working_nodes(primitive, frame)}
+
+    def frame_extras(self, frame: "TraceFrame") -> str:
+        """View-specific marks of one frame (the code view has none)."""
+        return ""
+
+    def stage(self, label_nodes: bool) -> list[str]:
+        """The code view's stage: panels, stabilizers, nodes and their qubits."""
+        return _code_stage(self, label_nodes)
+
+    def legend(self) -> str:
+        return _code_legend(self)
 
     def alive(self, node: int) -> list[tuple[int, int]]:
         """Frames ``[first, last]`` in which ``node`` is drawn."""
@@ -335,11 +396,11 @@ class _Canvas:
         attributes += f' style="animation-delay:{first * self.duration:.3f}s"'
         return classes, attributes
 
-    def halo(self, nodes: Iterable[int]) -> str:
-        """Id of the halo over ``nodes`` (registered on first use)."""
-        key = frozenset(nodes)
+    def halo(self, points: Iterable[tuple[str, str]]) -> str:
+        """Id of the halo over ``points`` (registered on first use)."""
+        key = frozenset(points)
         if key not in self.halos:
-            self.halos[key] = f"h{len(self.halos)}"
+            self.halos[key] = self.ref(f"h{len(self.halos)}")
         return self.halos[key]
 
     def working_nodes(self, primitive: int, frame: "TraceFrame") -> set[int]:
@@ -366,19 +427,39 @@ class _Canvas:
         return self.map_x0 + frame * self.frame_width
 
 
-def _dots(canvas: _Canvas, nodes: Iterable[int]) -> str:
-    """Zero-length subpaths: with round caps, one dot per node."""
-    return "".join(f"M{x} {y}h0" for x, y in (canvas.xy(n) for n in nodes))
+def _dots(points: Iterable[tuple[str, str]]) -> str:
+    """Zero-length subpaths: with round caps, one dot per point."""
+    return "".join(f"M{x} {y}h0" for x, y in points)
 
 
-def _squares(canvas: _Canvas, nodes: Iterable[int], size: float = 9.0) -> str:
-    """One filled square per node (square caps render unevenly across browsers)."""
+def _squares(points: Iterable[tuple[str, str]], size: float = 9.0) -> str:
+    """One filled square per point (square caps render unevenly across browsers)."""
     half = size / 2
     side = _num(size)
     return "".join(
         f"M{_num(float(x) - half)} {_num(float(y) - half)}h{side}v{side}h-{side}z"
-        for x, y in (canvas.xy(n) for n in nodes)
+        for x, y in points
     )
+
+
+def _marks(
+    trace: "CompilationTrace", items: Sequence[tuple[int, tuple[str, str]]]
+) -> str:
+    """Node marks at the given points: circles for data nodes, squares for checks."""
+    out = []
+    data = [xy for i, xy in items if trace.nodes[i].kind == "data"]
+    if data:
+        out.append(f'<path class="dv" d="{_dots(data)}"/>')
+        out.append(f'<path class="dw" d="{_dots(data)}"/>')
+    for pauli in ("X", "Z", "Y", None):
+        checks = [
+            xy
+            for i, xy in items
+            if trace.nodes[i].kind == "check" and trace.nodes[i].pauli == pauli
+        ]
+        if checks:
+            out.append(f'<path class="c{pauli or "N"}" d="{_squares(checks)}"/>')
+    return "".join(out)
 
 
 def _stabilizer_layer(canvas: _Canvas) -> str:
@@ -429,20 +510,7 @@ def _timed_group(canvas: _Canvas, first: int, last: int, content: str) -> str:
 def _node_marks(canvas: _Canvas, nodes: Sequence[int], label_nodes: bool) -> str:
     """Circles for the data nodes among ``nodes``, squares for the checks."""
     trace = canvas.trace
-    out = []
-    data = [i for i in nodes if trace.nodes[i].kind == "data"]
-    if data:
-        out.append(f'<path class="dv" d="{_dots(canvas, data)}"/>')
-        out.append(f'<path class="dw" d="{_dots(canvas, data)}"/>')
-    for pauli in ("X", "Z", "Y", None):
-        checks = [
-            i
-            for i in nodes
-            if trace.nodes[i].kind == "check" and trace.nodes[i].pauli == pauli
-        ]
-        if checks:
-            css = f"c{pauli or 'N'}"
-            out.append(f'<path class="{css}" d="{_squares(canvas, checks)}"/>')
+    out = [_marks(trace, [(i, canvas.xy(i)) for i in nodes])]
     for i in nodes:
         node = trace.nodes[i]
         if label_nodes or node.group == "unassigned qubits":
@@ -454,15 +522,15 @@ def _node_marks(canvas: _Canvas, nodes: Sequence[int], label_nodes: bool) -> str
     return "".join(out)
 
 
-def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, str]:
-    """Return (defs, base layer)."""
+def _base(canvas: _Canvas, label_nodes: bool) -> tuple[str, str]:
+    """Return (defs, base layer): what every frame shares."""
     trace = canvas.trace
     defs: list[str] = []
     base: list[str] = []
 
     # Glyphs.
     defs.append(
-        '<g id="tg"><circle class="gr" r="6"/>'
+        f'<g id="{canvas.ref("tg")}"><circle class="gr" r="6"/>'
         '<path class="gl" style="stroke-width:1.5" d="M-6 0h12M0 -6v12"/></g>'
     )
     for label, gid in canvas.glyphs.items():
@@ -484,7 +552,7 @@ def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, st
             f'width="{_num(w)}" height="{canvas.row_height - 4}" rx="2"/>'
             for r in rows
         )
-        defs.append(f'<g id="po{op.index}">{rects}</g>')
+        defs.append(f'<g id="{canvas.ref(f"po{op.index}")}">{rects}</g>')
 
     W, H = canvas.width, canvas.height
     base.append(f'<rect class="bg" width="{W}" height="{H}"/>')
@@ -495,55 +563,8 @@ def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, st
         f"{len(trace.primitives)} primitives · {len(trace.program)} program operations"
         "</tspan></text>"
     )
-
-    # Panels and nodes are drawn while allocated (TraceNode.alive): a gadget's
-    # ancilla system appears with its first gate and goes once measured out.
-    for p, panel in enumerate(trace.panels):
-        x = MARGIN + panel.x * canvas.scale
-        y = canvas.top + panel.y * canvas.scale
-        rect = (
-            f'<rect class="pn" x="{_num(x)}" y="{_num(y)}" '
-            f'width="{_num(panel.w * canvas.scale)}" height="{_num(panel.h * canvas.scale)}" rx="6"/>'
-        )
-        for first, last in canvas.panel_spans[p]:
-            base.append(_timed_group(canvas, first, last, rect))
-
-    base.append(stabilizers)
-
-    nodes_of_span: dict[tuple[int, int], list[int]] = {}
-    for i in range(len(trace.nodes)):
-        for span in canvas.alive(i):
-            nodes_of_span.setdefault(span, []).append(i)
-    for (first, last), nodes in sorted(nodes_of_span.items()):
-        base.append(
-            _timed_group(canvas, first, last, _node_marks(canvas, nodes, label_nodes))
-        )
-
-    # Panel titles, above the edges that cross them.
-    for p, panel in enumerate(trace.panels):
-        x = MARGIN + panel.x * canvas.scale
-        y = canvas.top + panel.y * canvas.scale
-        title = f'<text class="s t" x="{_num(x + 2)}" y="{_num(y - 5)}">{escape(panel.title)}</text>'
-        for first, last in canvas.panel_spans[p]:
-            base.append(_timed_group(canvas, first, last, title))
-
-    # Legend.
-    ly = canvas.legend_y
-    base.append(
-        f'<g transform="translate({MARGIN},{ly})">'
-        '<path class="dv" d="M5 0h0"/><path class="dw" d="M5 0h0"/>'
-        '<text class="s" x="14" y="3.5">data qubit</text>'
-        '<path class="cX" d="M81.5 -4.5h9v9h-9z"/><text class="s" x="95" y="3.5">X check</text>'
-        '<path class="cZ" d="M143.5 -4.5h9v9h-9z"/><text class="s" x="157" y="3.5">Z check</text>'
-        '<path class="e1" d="M208 0h20"/><text class="s" x="233" y="3.5">stabilizer</text>'
-        '<g class="l0"><path class="gl" d="M292 0h22"/><path class="gd" d="M292 0h0"/>'
-        '<use href="#tg" x="314"/></g><text class="s" x="326" y="3.5">CX</text>'
-        '<g class="l0" transform="translate(360,0)"><circle class="gr" r="8"/>'
-        '<text class="gt">H</text></g>'
-        '<text class="s" x="374" y="3.5">1-qubit gate (H, R, M, MR)</text>'
-        '<text class="s" x="528" y="3.5">color = primitive</text>'
-        "</g>"
-    )
+    base.extend(canvas.stage(label_nodes))
+    base.append(canvas.legend())
 
     # Program map.
     top = canvas.map_top
@@ -568,7 +589,7 @@ def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, st
     taken: dict[int, list[tuple[float, float]]] = {}
     for short, op, a, w in boxes:
         base.append(
-            f'<use href="#po{op.index}" class="pm{" pk" if short else ""}">'
+            f'<use href="#{canvas.ref(f"po{op.index}")}" class="pm{" pk" if short else ""}">'
             f"<title>{escape(op.name)} (program op {op.index}, "
             f"steps {op.frames[0] + 1}-{op.frames[1] + 1})</title></use>"
         )
@@ -594,11 +615,295 @@ def _base(canvas: _Canvas, label_nodes: bool, stabilizers: str) -> tuple[str, st
     return "".join(defs), "".join(base)
 
 
+def _code_stage(canvas: _Canvas, label_nodes: bool) -> list[str]:
+    """Panels, stabilizers, nodes (with their physical qubits) and panel titles."""
+    trace = canvas.trace
+    base: list[str] = []
+    # Panels and nodes are drawn while allocated (TraceNode.alive): a gadget's
+    # ancilla system appears with its first gate and goes once measured out.
+    for p, panel in enumerate(trace.panels):
+        x = MARGIN + panel.x * canvas.scale
+        y = canvas.top + panel.y * canvas.scale
+        rect = (
+            f'<rect class="pn" x="{_num(x)}" y="{_num(y)}" '
+            f'width="{_num(panel.w * canvas.scale)}" height="{_num(panel.h * canvas.scale)}" rx="6"/>'
+        )
+        for first, last in canvas.panel_spans[p]:
+            base.append(_timed_group(canvas, first, last, rect))
+
+    base.append(_stabilizer_layer(canvas))
+
+    nodes_of_span: dict[tuple[int, int], list[int]] = {}
+    for i in range(len(trace.nodes)):
+        for span in canvas.alive(i):
+            nodes_of_span.setdefault(span, []).append(i)
+    for (first, last), nodes in sorted(nodes_of_span.items()):
+        base.append(
+            _timed_group(canvas, first, last, _node_marks(canvas, nodes, label_nodes))
+        )
+
+    base.extend(_qubit_labels(canvas))
+
+    # Panel titles, above the edges that cross them.
+    for p, panel in enumerate(trace.panels):
+        x = MARGIN + panel.x * canvas.scale
+        y = canvas.top + panel.y * canvas.scale
+        title = f'<text class="s t" x="{_num(x + 2)}" y="{_num(y - 5)}">{escape(panel.title)}</text>'
+        for first, last in canvas.panel_spans[p]:
+            base.append(_timed_group(canvas, first, last, title))
+
+    return base
+
+
+def _qubit_labels(canvas: _Canvas) -> list[str]:
+    """Each node's physical qubit (``q<index>``), while the qubit stands for it.
+
+    Hidden unless the ``<svg>`` has the class ``qlabels``: a viewer toggles it.
+    """
+    trace = canvas.trace
+    by_span: dict[tuple[int, int], list[str]] = {}
+    for qubit in trace.qubits:
+        for role in qubit.roles:
+            x, y = canvas.xy(role.node)
+            by_span.setdefault((role.first, role.last), []).append(
+                f'<text class="ql" x="{x}" y="{y}" dx="7" dy="11">q{qubit.index}</text>'
+            )
+    return [
+        _timed_group(canvas, first, last, "".join(texts))
+        for (first, last), texts in sorted(by_span.items())
+    ]
+
+
+def _code_legend(canvas: _Canvas) -> str:
+    ly = canvas.legend_y
+    return (
+        f'<g transform="translate({MARGIN},{ly})">'
+        '<path class="dv" d="M5 0h0"/><path class="dw" d="M5 0h0"/>'
+        '<text class="s" x="14" y="3.5">data qubit</text>'
+        '<path class="cX" d="M81.5 -4.5h9v9h-9z"/><text class="s" x="95" y="3.5">X check</text>'
+        '<path class="cZ" d="M143.5 -4.5h9v9h-9z"/><text class="s" x="157" y="3.5">Z check</text>'
+        '<path class="e1" d="M208 0h20"/><text class="s" x="233" y="3.5">stabilizer</text>'
+        '<g class="l0"><path class="gl" d="M292 0h22"/><path class="gd" d="M292 0h0"/>'
+        f'<use href="#{canvas.ref("tg")}" x="314"/></g><text class="s" x="326" y="3.5">CX</text>'
+        '<g class="l0" transform="translate(360,0)"><circle class="gr" r="8"/>'
+        '<text class="gt">H</text></g>'
+        '<text class="s" x="374" y="3.5">1-qubit gate (H, R, M, MR)</text>'
+        '<text class="s" x="528" y="3.5">color = primitive</text>'
+        "</g>"
+    )
+
+
+def _closest_distance(points: Iterable[tuple[float, float]]) -> float | None:
+    """Distance between the two closest distinct points (None: fewer than two)."""
+    ordered = sorted(set(points))
+    best: float | None = None
+    for i, (x, y) in enumerate(ordered):
+        for u, v in ordered[i + 1 :]:
+            if best is not None and u - x >= best:
+                break
+            d = math.hypot(u - x, v - y)
+            if best is None or d < best:
+                best = d
+    return best
+
+
+class _DeviceCanvas(_Canvas):
+    """The device view: physical qubits where the quantum memory places them.
+
+    Each qubit is a ring at its position (``TraceQubit.track``), labelled with
+    its Stim index; while it stands for a node (``TraceQubit.roles``) the ring
+    holds that node's mark (a circle for a data node, a square for a check).
+    Gates are drawn between qubits, and a qubit that moves gets a dashed line
+    from its old position in the frame it arrives. Without positions (the
+    default memory gives none), qubits are laid out in index order.
+    """
+
+    view = "device"
+
+    def __init__(
+        self, trace: "CompilationTrace", scale: float = SCALE, prefix: str = "d"
+    ) -> None:
+        self.trace = trace
+        last = max(len(trace.frames) - 1, 0)
+        spacing = QUBIT_SPACING * scale / SCALE
+        used = [q for q in trace.qubits if q.roles]
+        self.positioned = bool(used) and all(q.track for q in used)
+        # Each qubit's places, as (first frame, last frame, x, y) in stage pixels.
+        self.segments: dict[int, list[tuple[int, int, float, float]]] = {}
+        if self.positioned:
+
+            def xy(coords: list[float]) -> tuple[float, float]:
+                return coords[0], coords[1] if len(coords) > 1 else 0.0
+
+            places = [xy(e.coords) for q in used for e in q.track or ()]
+            x0 = min(x for x, _ in places)
+            y1 = max(y for _, y in places)
+            width = max(x for x, _ in places) - x0
+            height = y1 - min(y for _, y in places)
+            pixels = spacing / (_closest_distance(places) or 1.0)
+            if width * pixels > MAX_STAGE_WIDTH:
+                pixels = MAX_STAGE_WIDTH / width
+            for q in used:
+                track = q.track or []
+                for k, entry in enumerate(track):
+                    first = 0 if k == 0 else entry.frame
+                    end = track[k + 1].frame - 1 if k + 1 < len(track) else last
+                    if end < first:
+                        continue
+                    x, y = xy(entry.coords)
+                    self.segments.setdefault(q.index, []).append(
+                        (
+                            first,
+                            end,
+                            STAGE_PAD + (x - x0) * pixels,
+                            STAGE_PAD + (y1 - y) * pixels,  # y points up
+                        )
+                    )
+            self.stage_box = (
+                width * pixels + 2 * STAGE_PAD,
+                height * pixels + 2 * STAGE_PAD,
+            )
+        else:
+            columns = max(1, math.ceil(math.sqrt(len(used))))
+            for i, q in enumerate(used):
+                self.segments[q.index] = [
+                    (
+                        0,
+                        last,
+                        STAGE_PAD + (i % columns) * spacing,
+                        STAGE_PAD + (i // columns) * spacing,
+                    )
+                ]
+            rows = max(1, math.ceil(len(used) / columns))
+            self.stage_box = (
+                (columns - 1) * spacing + 2 * STAGE_PAD,
+                (rows - 1) * spacing + 2 * STAGE_PAD,
+            )
+        # Moves, by the frame the qubit arrives in: (from, to) in stage pixels.
+        self.moves: dict[int, list[tuple[tuple[float, float], tuple[float, float]]]] = (
+            {}
+        )
+        for segments in self.segments.values():
+            for (_, _, x, y), (first, _, u, v) in zip(segments, segments[1:]):
+                self.moves.setdefault(first, []).append(((x, y), (u, v)))
+        super().__init__(trace, scale, prefix)
+
+    def stage_size(self) -> tuple[float, float]:
+        return self.stage_box
+
+    def place(self, x: float, y: float) -> tuple[str, str]:
+        return _num(MARGIN + x), _num(self.top + y)
+
+    def qxy(self, qubit: int, frame: int) -> tuple[str, str]:
+        """Where ``qubit`` is drawn in ``frame``."""
+        segments = self.segments.get(qubit) or [(0, 0, 0.0, 0.0)]
+        x, y = segments[0][2:]
+        for first, _, u, v in segments:
+            if first > frame:
+                break
+            x, y = u, v
+        return self.place(x, y)
+
+    def points(self, op: "TraceOp", frame: "TraceFrame") -> list[tuple[str, str]]:
+        return [self.qxy(q, frame.index) for q in op.q]
+
+    def working_points(
+        self, primitive: int, frame: "TraceFrame"
+    ) -> set[tuple[str, str]]:
+        return {
+            self.qxy(q, frame.index)
+            for op in frame.ops
+            if op.p == primitive
+            for q in op.q
+        }
+
+    def frame_extras(self, frame: "TraceFrame") -> str:
+        moves = self.moves.get(frame.index)
+        if not moves:
+            return ""
+        d = "".join(
+            "M{} {}L{} {}".format(*self.place(*a), *self.place(*b)) for a, b in moves
+        )
+        return f'<path class="mv" d="{d}"/>'
+
+    def stage(self, label_nodes: bool) -> list[str]:
+        trace = self.trace
+        width, height = self.stage_box
+        out = [
+            f'<rect class="pn" x="{MARGIN}" y="{self.top}" width="{_num(width)}" '
+            f'height="{_num(height)}" rx="6"/>'
+        ]
+        # Qubit sites and their indices, per place (a qubit that moves has several).
+        sites: dict[tuple[int, int], list[tuple[int, tuple[str, str]]]] = {}
+        for q, segments in sorted(self.segments.items()):
+            for first, last, x, y in segments:
+                sites.setdefault((first, last), []).append((q, self.place(x, y)))
+        for (first, last), items in sorted(sites.items()):
+            points = [xy for _, xy in items]
+            content = (
+                f'<path class="qo" d="{_dots(points)}"/>'
+                f'<path class="qi" d="{_dots(points)}"/>'
+                + "".join(
+                    f'<text class="s" style="font-size:7px" x="{x}" y="{y}" dx="7" '
+                    f'dy="-6">{q}</text>'
+                    for q, (x, y) in items
+                )
+            )
+            out.append(_timed_group(self, first, last, content))
+        # What each qubit stands for, while it does (and where it is then).
+        roles: dict[tuple[int, int], list[tuple[int, tuple[str, str]]]] = {}
+        for qubit in trace.qubits:
+            for role in qubit.roles:
+                for first, last, x, y in self.segments.get(qubit.index, ()):
+                    a, b = max(first, role.first), min(last, role.last)
+                    if a <= b:
+                        roles.setdefault((a, b), []).append(
+                            (role.node, self.place(x, y))
+                        )
+        for (first, last), items in sorted(roles.items()):
+            content = _marks(trace, items)
+            if label_nodes:
+                content += "".join(
+                    f'<text class="s" style="font-size:7px" x="{x}" y="{y}" dx="7" '
+                    f'dy="11">{escape(trace.nodes[node].tag)}</text>'
+                    for node, (x, y) in items
+                )
+            out.append(_timed_group(self, first, last, content))
+        title = (
+            "Device: physical qubits where the quantum memory places them"
+            if self.positioned
+            else "Physical qubits in index order (the quantum memory gives no positions)"
+        )
+        out.append(
+            f'<text class="s t" x="{MARGIN + 2}" y="{_num(self.top - 5)}">{title}</text>'
+        )
+        return out
+
+    def legend(self) -> str:
+        return (
+            f'<g transform="translate({MARGIN},{self.legend_y})">'
+            '<path class="qo" d="M5 0h0"/><path class="qi" d="M5 0h0"/>'
+            '<text class="s" x="14" y="3.5">physical qubit (Stim index)</text>'
+            '<path class="dv" d="M160 0h0"/><path class="dw" d="M160 0h0"/>'
+            '<text class="s" x="169" y="3.5">as data</text>'
+            '<path class="cX" d="M213.5 -4.5h9v9h-9z"/><path class="cZ" d="M226.5 -4.5h9v9h-9z"/>'
+            '<text class="s" x="240" y="3.5">as X / Z check</text>'
+            '<g class="l0"><path class="gl" d="M320 0h22"/><path class="gd" d="M320 0h0"/>'
+            f'<use href="#{self.ref("tg")}" x="342"/></g><text class="s" x="354" y="3.5">CX</text>'
+            '<g class="l0" transform="translate(388,0)"><circle class="gr" r="8"/>'
+            '<text class="gt">H</text></g>'
+            '<text class="s" x="402" y="3.5">1-qubit gate</text>'
+            '<path class="mv" d="M472 0h22"/><text class="s" x="499" y="3.5">move</text>'
+            '<text class="s" x="540" y="3.5">color = primitive</text>'
+            "</g>"
+        )
+
+
 def _frame(canvas: _Canvas, frame: "TraceFrame", delay: float | None) -> str:
     trace = canvas.trace
     total = len(trace.frames)
     attrs = (
-        f'class="f" id="f{frame.index}" data-t="{frame.t}" data-tick="{frame.tick}" '
+        f'class="f" id="{canvas.ref(f"f{frame.index}")}" data-t="{frame.t}" data-tick="{frame.tick}" '
         f'data-prims="{" ".join(map(str, frame.primitives))}" '
         f'data-ops="{" ".join(map(str, frame.program_ops))}"'
     )
@@ -608,7 +913,7 @@ def _frame(canvas: _Canvas, frame: "TraceFrame", delay: float | None) -> str:
 
     lane_of = {p: trace.primitives[p].lane % len(LANE_COLORS) for p in frame.primitives}
     for p in frame.primitives:
-        halo = canvas.halo(canvas.working_nodes(p, frame))
+        halo = canvas.halo(canvas.working_points(p, frame))
         out.append(f'<use href="#{halo}" class="l{lane_of[p]}"/>')
 
     by_primitive: dict[int, list] = {}
@@ -618,19 +923,20 @@ def _frame(canvas: _Canvas, frame: "TraceFrame", delay: float | None) -> str:
         lines, controls, marks = [], [], []
         for op in ops:
             gate = op.g.upper()
+            points = canvas.points(op, frame)
             if _is_two_qubit(gate, op.n):
-                for a, b in zip(op.n[0::2], op.n[1::2]):
-                    (ax, ay), (bx, by) = canvas.xy(a), canvas.xy(b)
+                for (ax, ay), (bx, by) in zip(points[0::2], points[1::2]):
                     lines.append(f"M{ax} {ay}L{bx} {by}")
                     controls.append(f"M{ax} {ay}h0")
                     if gate in CONTROLLED_GATES:
-                        marks.append(f'<use href="#tg" x="{bx}" y="{by}"/>')
+                        marks.append(
+                            f'<use href="#{canvas.ref("tg")}" x="{bx}" y="{by}"/>'
+                        )
                     else:
                         controls.append(f"M{bx} {by}h0")
             else:
                 gid = canvas.glyphs[_glyph_label(op.g)]
-                for n in op.n:
-                    x, y = canvas.xy(n)
+                for x, y in points:
                     marks.append(f'<use href="#{gid}" x="{x}" y="{y}"/>')
         lane = f"l{lane_of[p]}" if p in lane_of else "un"
         group = [f'<g class="{lane}">']
@@ -641,6 +947,7 @@ def _frame(canvas: _Canvas, frame: "TraceFrame", delay: float | None) -> str:
         group.extend(marks)
         group.append("</g>")
         out.append("".join(group))
+    out.append(canvas.frame_extras(frame))
 
     # Captions.
     out.append(
@@ -669,7 +976,7 @@ def _frame(canvas: _Canvas, frame: "TraceFrame", delay: float | None) -> str:
         f'width="{_num(max(canvas.frame_width, 1.5))}" height="{canvas.map_height - 14}"/>'
     )
     out.extend(
-        f'<use href="#po{i}" class="pa"/>'
+        f'<use href="#{canvas.ref(f"po{i}")}" class="pa"/>'
         for i in frame.program_ops
         if trace.program[i].frames is not None
     )
@@ -686,25 +993,33 @@ def _svg(
     hold: float,
     scale: float,
     label_nodes: bool,
+    view: str = "code",
+    qubit_labels: bool = False,
 ) -> str:
-    canvas = _Canvas(trace, scale)
+    if view == "code":
+        canvas = _Canvas(trace, scale)
+    elif view == "device":
+        canvas = _DeviceCanvas(trace, scale, prefix="d")
+    else:
+        raise ValueError(f"view must be 'code' or 'device', got {view!r}.")
     canvas.frame = None if animate else frames[0].index
     canvas.duration = frame_duration
-    defs, base = _base(canvas, label_nodes, _stabilizer_layer(canvas))
+    defs, base = _base(canvas, label_nodes)
     body = "".join(
         _frame(canvas, frame, frame.index * frame_duration if animate else None)
         for frame in frames
     )
     defs += "".join(
-        f'<path id="{halo}" class="hl" d="{_dots(canvas, sorted(nodes))}"/>'
-        for nodes, halo in canvas.halos.items()
+        f'<path id="{halo}" class="hl" d="{_dots(sorted(points))}"/>'
+        for points, halo in canvas.halos.items()
     )
+    classes = "epic-anim qlabels" if qubit_labels else "epic-anim"
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" class="epic-anim" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" class="{classes}" data-view="{view}" '
         f'viewBox="0 0 {canvas.width} {canvas.height}" width="{canvas.width}" '
         f'height="{canvas.height}" data-frames="{len(trace.frames)}" '
         f'data-frame-duration="{frame_duration}">'
-        f"{_style(frame_duration, len(trace.frames), hold, animate, canvas.lengths)}"
+        f"{_style(frame_duration, len(trace.frames), hold, animate, canvas.lengths, canvas.prefix)}"
         f"<defs>{defs}</defs>{base}{body}</svg>"
     )
 
@@ -715,6 +1030,8 @@ def render_animation_svg(
     hold: float = 1.5,
     scale: float = SCALE,
     label_nodes: bool = False,
+    view: str = "code",
+    qubit_labels: bool = False,
 ) -> str:
     """Return the animated SVG of every frame of ``trace``.
 
@@ -724,6 +1041,14 @@ def render_animation_svg(
         hold: Extra seconds on a blank (base only) canvas before looping.
         scale: Pixels per layout unit.
         label_nodes: Write each node's tag next to it (larger file).
+        view: ``"code"``: Tanner nodes on their panels, gates drawn on the
+            nodes their qubits stand for. ``"device"``: the physical qubits
+            where the quantum memory places them (in index order if it gives
+            no positions), with what each stands for over time, gates between
+            qubits, and moves. Its element ids start with ``d``.
+        qubit_labels: Code view: show each node's physical qubit (``q<index>``)
+            while the qubit stands for it. The labels are always in the file;
+            this sets the ``qlabels`` class on the ``<svg>`` that shows them.
     """
     return _svg(
         trace,
@@ -733,6 +1058,8 @@ def render_animation_svg(
         hold=hold,
         scale=scale,
         label_nodes=label_nodes,
+        view=view,
+        qubit_labels=qubit_labels,
     )
 
 
@@ -749,8 +1076,13 @@ def render_frame_svg(
     index: int,
     scale: float = SCALE,
     label_nodes: bool = False,
+    view: str = "code",
+    qubit_labels: bool = False,
 ) -> str:
-    """Return a static SVG of frame ``index`` (e.g. for a figure)."""
+    """Return a static SVG of frame ``index`` (e.g. for a figure).
+
+    ``view`` and ``qubit_labels`` are as for :func:`render_animation_svg`.
+    """
     return _svg(
         trace,
         [trace.frames[index]],
@@ -759,6 +1091,8 @@ def render_frame_svg(
         hold=0.0,
         scale=scale,
         label_nodes=label_nodes,
+        view=view,
+        qubit_labels=qubit_labels,
     )
 
 
@@ -767,6 +1101,8 @@ def write_frame_svgs(
     directory: str | Path,
     scale: float = SCALE,
     label_nodes: bool = False,
+    view: str = "code",
+    qubit_labels: bool = False,
 ) -> list[Path]:
     """Write one static SVG per frame (``frame_0000.svg``, ...) to ``directory``."""
     directory = Path(directory)
@@ -775,7 +1111,14 @@ def write_frame_svgs(
     for frame in trace.frames:
         path = directory / f"frame_{frame.index:04d}.svg"
         path.write_text(
-            render_frame_svg(trace, frame.index, scale=scale, label_nodes=label_nodes),
+            render_frame_svg(
+                trace,
+                frame.index,
+                scale=scale,
+                label_nodes=label_nodes,
+                view=view,
+                qubit_labels=qubit_labels,
+            ),
             encoding="utf-8",
         )
         paths.append(path)
@@ -856,7 +1199,8 @@ body{{margin:0;font-family:{font};background:#f9f9f9;color:#191919}}
 .v-wrap{{display:flex;gap:16px;padding:16px;align-items:flex-start}}
 .v-stage{{flex:1;min-width:0;overflow:auto}}.v-stage svg{{max-width:100%;height:auto}}
 .v-side{{width:300px;flex:none}}
-.v-bar{{display:flex;gap:8px;align-items:center;margin-bottom:8px}}
+.v-bar{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}}
+#v-label{{white-space:nowrap}}
 .v-bar input[type=range]{{flex:1}}
 button{{font:inherit;padding:4px 10px;border-radius:6px;border:1px solid #c2c2c2;background:transparent;color:inherit;cursor:pointer}}
 .v-ops{{list-style:none;margin:0;padding:0;max-height:75vh;overflow:auto;font-size:13px}}
@@ -864,26 +1208,31 @@ button{{font:inherit;padding:4px 10px;border-radius:6px;border:1px solid #c2c2c2
 .v-ops li.v-on{{background:#e7e7e7;font-weight:600}}
 .v-ops li.v-none{{opacity:.5;cursor:default}}
 .v-ops small{{display:block;font-weight:400;opacity:.7}}
+.v-q{{font-size:13px;display:flex;gap:4px;align-items:center;white-space:nowrap}}
+button.v-picked{{background:#e7e7e7;font-weight:600}}
+@media (prefers-color-scheme:dark){{button.v-picked{{background:#303030}}}}
 </style></head><body>
 <div class="v-wrap"><div class="v-stage">
 <div class="v-bar"><button id="v-prev" title="Previous step (←)">◀</button>
 <button id="v-play" title="Play / pause (space)">Play</button>
 <button id="v-next" title="Next step (→)">▶</button>
 <input id="v-slider" type="range" min="0" value="0">
-<span id="v-label"></span></div>
-{svg}
+<span id="v-label"></span>{controls}</div>
+{svg}{device_svg}
 </div><div class="v-side"><b>Program</b><ul class="v-ops" id="v-ops"></ul></div></div>
 <script>
 const PROGRAM = {program};
-const svg = document.querySelector("svg.epic-anim");
-svg.classList.add("manual");
-const frames = Array.from(svg.querySelectorAll("g.f"));
-const timed = Array.from(svg.querySelectorAll(".st"));
+// One or two renderings (code view, device view), kept on the same step.
+const views = Array.from(document.querySelectorAll("svg.epic-anim")).map((svg) => {{
+  svg.classList.add("manual");
+  return {{ svg, frames: Array.from(svg.querySelectorAll("g.f")), timed: Array.from(svg.querySelectorAll(".st")) }};
+}});
+const frames = views[0].frames;
 const slider = document.getElementById("v-slider");
 const label = document.getElementById("v-label");
 const list = document.getElementById("v-ops");
 const playButton = document.getElementById("v-play");
-const delay = 1000 * parseFloat(svg.dataset.frameDuration || "0.35");
+const delay = 1000 * parseFloat(views[0].svg.dataset.frameDuration || "0.35");
 slider.max = frames.length - 1;
 let current = 0, timer = null;
 const items = PROGRAM.map((op) => {{
@@ -896,11 +1245,13 @@ const items = PROGRAM.map((op) => {{
 }});
 function show(k) {{
   if (!frames.length) return;
-  frames[current].classList.remove("on");
+  views.forEach((v) => v.frames[current].classList.remove("on"));
   current = (k + frames.length) % frames.length;
+  views.forEach((v) => {{
+    v.frames[current].classList.add("on");
+    v.timed.forEach((s) => s.classList.toggle("on", +s.dataset.a <= current && current <= +s.dataset.b));
+  }});
   const frame = frames[current];
-  frame.classList.add("on");
-  timed.forEach((s) => s.classList.toggle("on", +s.dataset.a <= current && current <= +s.dataset.b));
   slider.value = current;
   label.textContent = "step " + (current + 1) + " / " + frames.length;
   const active = new Set((frame.dataset.ops || "").split(" ").filter(Boolean).map(Number));
@@ -917,19 +1268,54 @@ document.addEventListener("keydown", (e) => {{
   else if (e.key === "ArrowLeft") {{ stop(); show(current - 1); }}
   else if (e.key === " ") {{ e.preventDefault(); timer ? stop() : play(); }}
 }});
+const qubitBox = document.getElementById("v-qubits");
+if (qubitBox) {{
+  qubitBox.checked = views[0].svg.classList.contains("qlabels");
+  qubitBox.onchange = () => views.forEach((v) => v.svg.classList.toggle("qlabels", qubitBox.checked));
+}}
+const viewButtons = Array.from(document.querySelectorAll("[data-pick]"));
+function pick(name) {{
+  views.forEach((v) => {{ v.svg.style.display = v.svg.dataset.view === name ? "" : "none"; }});
+  viewButtons.forEach((b) => b.classList.toggle("v-picked", b.dataset.pick === name));
+  if (qubitBox) qubitBox.parentElement.style.display = name === "code" ? "" : "none";
+}}
+viewButtons.forEach((b) => {{ b.onclick = () => pick(b.dataset.pick); }});
+pick(views[0].svg.dataset.view);
 show(0);
 </script></body></html>
 """
 
 
-def render_viewer_html(trace: "CompilationTrace", svg: str | None = None) -> str:
+def render_viewer_html(
+    trace: "CompilationTrace", svg: str | None = None, device_svg: str | None = None
+) -> str:
     """Return a single-file HTML viewer: animation, slider and program list.
+
+    A "physical qubits" box shows each node's physical qubit in the code view.
+    When the trace has qubit positions, the viewer also holds the device view,
+    with a Code / Device switch; both stay on the same step.
 
     Args:
         trace: The compilation trace.
-        svg: The animation to embed (defaults to :func:`render_animation_svg`).
+        svg: The code-view animation to embed (defaults to
+            :func:`render_animation_svg`).
+        device_svg: The device-view animation (defaults to rendering it when
+            the trace has positions; without them the viewer has none).
     """
     svg = svg if svg is not None else render_animation_svg(trace)
+    if device_svg is None and trace.has_positions():
+        device_svg = render_animation_svg(trace, view="device")
+    controls = ""
+    if device_svg:
+        controls += (
+            '<span><button data-pick="code">Code</button>'
+            '<button data-pick="device">Device</button></span>'
+        )
+    if trace.qubits:
+        controls += (
+            '<label class="v-q"><input type="checkbox" id="v-qubits">'
+            "physical qubits</label>"
+        )
     program = []
     for op in trace.program:
         gadget = op.gadgets[0].type if op.gadgets else ""
@@ -945,5 +1331,7 @@ def render_viewer_html(trace: "CompilationTrace", svg: str | None = None) -> str
         title=title,
         font=FONT,
         svg=svg,
+        device_svg=device_svg or "",
+        controls=controls,
         program=json.dumps(program).replace("</", "<\\/"),
     )

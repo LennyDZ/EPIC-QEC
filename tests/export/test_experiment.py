@@ -20,6 +20,7 @@ from epic.export import (
     list_experiments,
 )
 from epic.export.trace import trace_json_schema
+from tests.fixtures.qubit_positions import grid, place_qubits
 from tests.fixtures.rsc_cnot import (
     RSC_CNOT_CONFIG,
     RSC_CNOT_OBSERVABLES,
@@ -288,3 +289,12 @@ def test_list_experiments_indexes_directories_and_zips(experiment, tmp_path):
     assert rows[0]["custom"]["gadget"] == "CNOT"
     assert rows[0]["circuit"]["depth"] > 0
     json.dumps(rows)
+
+
+def test_device_view_is_exported_when_qubits_have_positions(experiment, monkeypatch):
+    assert "visualization/device.svg" not in experiment.files(compute_distance=False)
+    place_qubits(monkeypatch, grid())
+    spec = experiment.spec.model_copy(update={"name": "placed"})
+    files = Experiment.compile(spec, rsc_cnot_program()).files(compute_distance=False)
+    assert b'data-view="device"' in files["visualization/device.svg"]
+    assert b'data-pick="device"' in files["visualization/viewer.html"]

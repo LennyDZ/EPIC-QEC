@@ -21,7 +21,11 @@ from epic.export.trace import (
     TRACE_SCHEMA_VERSION,
     TWO_QUBIT_GATES,
     trace_json_schema,
+    TraceFrame,
+    TraceOp,
+    _qubit_records,
 )
+from tests.fixtures.qubit_positions import grid, place_qubits
 from tests.fixtures.rsc_cnot import (
     RSC_CNOT_CONFIG,
     RSC_CNOT_OBSERVABLES,
@@ -391,3 +395,73 @@ def test_a_code_never_freed_lives_from_its_first_gate_to_the_end(trace):
         assert {tuple(map(tuple, trace.nodes[i].alive)) for i in nodes} == {
             ((first, end),)
         }
+
+
+# -- physical qubits ----------------------------------------------------------
+
+
+def test_qubits_record_which_node_each_qubit_stands_for(trace):
+    assert [q.index for q in trace.qubits] == list(range(len(trace.qubits)))
+    gated = {q for frame in trace.frames for op in frame.ops for q in op.q}
+    assert len(trace.qubits) == 1 + max(gated)
+    for frame in trace.frames:
+        for op in frame.ops:
+            for q, n in zip(op.q, op.n):
+                assert trace.node_of_qubit_at(q, frame.index) == n
+    for qubit in trace.qubits:
+        spans = [(role.first, role.last) for role in qubit.roles]
+        assert all(a <= b for a, b in spans)
+        assert all(s[1] < t[0] for s, t in zip(spans, spans[1:]))
+    # Reuse shows: a qubit measures a check of one patch, then of another.
+    assert any(
+        len({trace.nodes[role.node].group for role in qubit.roles}) > 1
+        for qubit in trace.qubits
+    )
+    # The default memory gives no positions.
+    assert not trace.has_positions()
+    assert trace.position_at(0, 0) is None
+
+
+def test_qubit_positions_come_from_the_memory(monkeypatch):
+    where = grid(columns=8, pitch=2.5)
+    place_qubits(monkeypatch, where)
+    trace = (
+        QECCompiler(RSC_CNOT_CONFIG)
+        .compile(rsc_cnot_program(), record_trace=True)
+        .trace
+    )
+    assert trace.has_positions()
+    last = len(trace.frames) - 1
+    for qubit in trace.qubits:
+        if not qubit.roles:
+            continue
+        assert [(e.frame, e.coords) for e in qubit.track] == [
+            (qubit.roles[0].first, list(where(qubit.index)))
+        ]
+        assert trace.position_at(qubit.index, last) == list(where(qubit.index))
+    assert CompilationTrace.from_json(trace.to_json()) == trace
+
+
+def _step(index: int, *ops: TraceOp) -> TraceFrame:
+    return TraceFrame(
+        index=index, t=index, tick=index, ops=list(ops), primitives=[], program_ops=[]
+    )
+
+
+def test_a_qubit_that_moves_gets_a_new_track_entry():
+    frames = [_step(k, TraceOp(g="H", q=[0], n=[0], p=-1)) for k in range(4)]
+    seen = [
+        (0, 0, 0, (0.0, 0.0)),
+        (1, 1, 0, (0.0, 0.0)),  # same place: no new entry
+        (2, 2, 0, (1.0, 0.0)),  # moved
+        (3, 3, 0, (1.0, 0.0)),
+    ]
+    (qubit,) = _qubit_records(frames, seen)
+    assert [(e.frame, e.coords) for e in qubit.track] == [
+        (0, [0.0, 0.0]),
+        (2, [1.0, 0.0]),
+    ]
+    assert [(r.node, r.first, r.last) for r in qubit.roles] == [(0, 0, 3)]
+    trace = CompilationTrace(frames=frames, qubits=[qubit])
+    assert trace.position_at(0, 1) == [0.0, 0.0]
+    assert trace.position_at(0, 3) == [1.0, 0.0]
