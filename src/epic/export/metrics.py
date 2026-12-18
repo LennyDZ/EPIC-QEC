@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """How big a compiled program is: circuit and program metrics for an export.
 
 :func:`circuit_metrics` reads a Stim circuit; :func:`program_metrics` reads the

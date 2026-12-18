@@ -1,5 +1,7 @@
 # Trace format (`epic.trace/1`)
 
+_AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio._
+
 `trace.json` holds everything needed to draw the step-by-step animation of a compiled experiment. It covers the program, the compiled primitives, every gate of every time step, the Tanner nodes with their positions on the canvas, and the stabilizers in effect at each step. EPIC's own SVG renderer reads this file and nothing else. Rendering a trace that was loaded back from its JSON gives the same SVG byte for byte. So another tool, such as a web viewer, can draw the same animation without EPIC.
 
 This page is the format specification for such tools. It covers:

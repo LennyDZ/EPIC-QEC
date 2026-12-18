@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """CompilationTrace: frames match the compiled circuit and link back to the program."""
 
 import copy

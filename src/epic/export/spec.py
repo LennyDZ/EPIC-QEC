@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """What an experiment is: the serializable part of an export (``experiment.json``).
 
 :class:`ExperimentSpec` says what was run and how it is benchmarked: a name, an

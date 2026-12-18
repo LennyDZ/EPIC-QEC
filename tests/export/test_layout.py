@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """layout_nodes: panels per system, and never two nodes at the same place."""
 
 from epic.export.trace import TraceNode

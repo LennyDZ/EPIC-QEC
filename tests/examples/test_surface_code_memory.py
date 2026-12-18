@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """The memory experiments of examples/surface_code_memory.py compile as described."""
 
 import pytest

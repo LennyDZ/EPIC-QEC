@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Exportable experiments: one program, compiled, sampled and decoded, in one file.
 
 An *experiment* is a compiled program plus everything needed to benchmark it:

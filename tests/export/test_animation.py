@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """SVG and HTML renderings of a CompilationTrace."""
 
 import xml.etree.ElementTree as ET

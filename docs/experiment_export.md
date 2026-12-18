@@ -1,5 +1,7 @@
 # Step-by-step visualization and experiment export
 
+_AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio._
+
 Two pieces, built on top of each other:
 
 1. **Compilation trace and animation.** The compiler can record, for every gate

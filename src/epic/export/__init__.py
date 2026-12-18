@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Step-by-step traces, their SVG renderings, and experiment export.
 
 Kept apart from :mod:`epic.core` (the compiler loads it only when asked for a

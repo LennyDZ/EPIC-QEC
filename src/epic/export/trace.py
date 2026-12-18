@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """A step-by-step record of a compilation, for visualization and export.
 
 The compiler can record, while it runs, which primitive emitted which circuit

@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Memory experiments on rotated surface codes, exported for a benchmark library.
 
 For each distance d and basis (Z: prepare |0>, read out Z; X: prepare |+>,

@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """A small lattice-surgery CNOT (three d=3 rotated surface code patches)."""
 
 from epic import (

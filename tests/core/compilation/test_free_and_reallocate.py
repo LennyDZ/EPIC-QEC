@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Codes freed with FreeCode: their names and physical qubits can be reused."""
 
 import pytest

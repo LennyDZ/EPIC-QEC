@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Render a :class:`~epic.export.trace.CompilationTrace` as SVG.
 
 No Matplotlib needed: the SVG is written as text.

@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Place Tanner nodes on one 2D canvas.
 
 Nodes are split into panels, using the same conventions as

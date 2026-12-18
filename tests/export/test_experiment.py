@@ -1,3 +1,4 @@
+# AI-generated with Claude Code; supervised and reviewed by Lenny Del Zio.
 """Exporting, reloading and indexing experiments (no sinter sampling: stats are made up)."""
 
 import json
