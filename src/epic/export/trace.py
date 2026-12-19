@@ -318,10 +318,12 @@ class TracePosition(_TraceModel):
 class TraceQubit(_TraceModel):
     """One physical qubit: what it stands for over time, and where it is.
 
-    Nodes are what a gate acts on in the code; qubits are the hardware that
-    stands for them. One qubit can stand for several nodes over time (it is
-    freed and reallocated), and in the future a memory may also place qubits
-    under its own rules or move them: ``track`` records that.
+    Nodes are what a gate acts on in the code; physical qubits are the
+    hardware that stands for them. One physical qubit can stand for several
+    nodes over time (it is freed and reallocated). Physical qubits may also
+    move: on some devices, such as trapped ions, qubits are moved during the
+    computation, and a future memory may place them under rules on their
+    positions. ``track`` records that.
     """
 
     index: int

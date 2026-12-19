@@ -39,7 +39,7 @@ See [experiment_export.md](experiment_export.md) for the rest of an export.
 - **Optional fields may be absent.** The writer drops `null` values to keep the file small, and an absent field takes its default. Each field's default is in the schema.
 - **Spans are `[first, last]` pairs of frame indices, with both ends included.**
 - **Coordinates are in layout units.** The origin is at the top left and `y` points down, as in SVG. The reference renderer draws one unit as 22 px.
-- **Qubit positions are in the memory's units.** `qubits[q].track[].coords` is where the quantum memory places qubit *q* (`PhysicalQubit.position`), with as many numbers as it uses and `y` pointing up. It is not a canvas position: a renderer scales it.
+- **Physical-qubit positions are in the memory's units.** `qubits[q].track[].coords` is where the quantum memory places physical qubit *q* (`PhysicalQubit.position`), with as many numbers as it uses and `y` pointing up. It is not a canvas position: a renderer scales it.
 - **Object keys are strings in JSON.** `primitives[j].qubits` maps a physical qubit index, written as a decimal string, to a node index.
 
 ## Objects
@@ -71,8 +71,8 @@ qubits[q].roles[].first / .last, qubits[q].track[].frame → frame indices
 
 The schema describes each field fully. The notes below cover what isn't obvious from the field list.
 
-- **Nodes and qubits.** A node is a role in a code (a data qubit or a check); a physical qubit is the hardware that plays it. Qubits are freed and reused, so one qubit can measure a check of one patch and later belong to a merge region. A gate is drawn on `ops[].n`, the nodes its qubits stand for in that gate's primitive, so a code-level view never needs to follow which qubit is which.
-- **Which qubit is which.** `qubits[q].roles` says which node qubit *q* stands for, and when: one entry per run of gates on it as the same node, from the first of those gates to the last. Between entries the qubit has no gate. `qubits[q].track` says where it is, when the quantum memory gives positions (the default memory gives none, and then `track` is absent): at `coords` from `frame` until the next entry. A second entry is a move. Positions are read from the gates' qubits, so a move shows at the qubit's first gate after it.
+- **Nodes and physical qubits.** A node is a role in a code (a data qubit or a check); a physical qubit is the hardware that plays it. Physical qubits are freed and reused, so one physical qubit can measure a check of one patch and later belong to a merge region. A gate is drawn on `ops[].n`, the nodes its physical qubits stand for in that gate's primitive, so a code-level view never needs to follow which physical qubit is which.
+- **Which physical qubit is which.** `qubits[q].roles` says which node physical qubit *q* stands for, and when: one entry per run of gates on it as the same node, from the first of those gates to the last. Between entries the physical qubit has no gate. `qubits[q].track` says where it is, when the quantum memory gives positions (the default memory gives none, and then `track` is absent): at `coords` from `frame` until the next entry. A second entry is a move. Positions are read from the gates' physical qubits, so a move shows at the physical qubit's first gate after it.
 - **Finding a frame in Stim.** `frames[k].tick` counts the `TICK` lines before that layer in the `.stim` files (noisy and noiseless), so frame *k* can be found there.
 - **A check's support can change over time.** It is the check's edges in the graph of the primitive measuring it. Lattice surgery extends boundary checks and the split restores them, so one check node can have several `stabilizers` entries over time. Each entry says which primitive's version holds and for which frames.
 
@@ -88,7 +88,7 @@ const edges = holding.flatMap(s =>
   T.graphs[T.primitives[s.p].graph].edges.filter(([data, check]) => check === s.c));
 ```
 
-**Nodes and panels drawn.** A node is drawn while it holds a qubit. A panel is drawn while any of its nodes is.
+**Nodes and panels drawn.** A node is drawn while a physical qubit stands for it. A panel is drawn while any of its nodes is.
 
 ```js
 const last = T.frames.length - 1;
@@ -121,21 +121,13 @@ const working = (p, k) => {
 - Every other gate acts on each node of `n` on its own.
 - A measurement (`M`, `MX`, `MR`, ...) of a data qubit ends the stabilizers that qubit supports. The `stabilizers` spans already account for this.
 
-**Physical qubits.** Which qubit stands for a node at frame *k*, and where a qubit is then (EPIC's `node_of_qubit_at` and `position_at`):
+**Physical qubits.** Positions are part of the format because physical qubits are not expected to stay put. On some devices, such as trapped-ion devices, qubits are moved during the computation, and a future quantum memory may also place them under rules on their positions. The default memory gives no positions, so `track` is absent for now. A reader finds what physical qubit *q* does at frame *k* as follows (EPIC's `node_of_qubit_at` and `position_at` compute the first two):
 
-```js
-const qubitOf = (n, k) => T.qubits.findIndex(q => q.roles.some(r => r.node === n && r.first <= k && k <= r.last));
-const positionAt = (q, k) => {
-  const track = T.qubits[q].track;
-  if (!track) return null;                       // the memory gives no positions
-  let at = track[0].coords;                      // before its first entry: there too
-  for (const entry of track) { if (entry.frame > k) break; at = entry.coords; }
-  return at;
-};
-const movesAt = k => T.qubits.filter(q => (q.track ?? []).slice(1).some(e => e.frame === k));
-```
+- *The node it stands for:* the `node` of the entry of `qubits[q].roles` with `first` ≤ *k* ≤ `last`. If no entry covers *k*, it stands for none. In reverse, the physical qubit standing for node *n* at frame *k* is the one with such an entry for *n*.
+- *Where it is:* the `coords` of the last entry of `qubits[q].track` with `frame` ≤ *k*. Before the first entry, it is at the first entry's `coords`. Without `track`, its position is unknown.
+- *Whether it moves:* it moves at frame *k* if an entry of `qubits[q].track` other than the first has `frame` equal to *k*.
 
-The reference renderer uses them twice. In the code view it can label each node with its qubit (`q<index>`) while the qubit stands for it. In the device view it draws each qubit at its position (in index order without positions), with the node it stands for, gates between qubits, and a dashed line for each move.
+The reference renderer uses this in both views. In the code view it can label each node with its physical qubit (`q<index>`) while that qubit stands for it. In the device view it draws each physical qubit at its position (in index order without positions), with the node it stands for, gates between physical qubits, and a dashed line for each move.
 
 **Program map.** Draw one row per entry of `program_qubits`. Each program operation with `frames` is a box over those frames on each row in its `targets`. At frame *k*, highlight `frames[k].program_ops`. To jump from operation *i* to the animation, go to `program[i].frames[0]`.
 
@@ -150,7 +142,7 @@ A renderer is free to choose anything that isn't in the file:
 | which primitives are active, and their `lane` | the palette lanes map to (the reference renderer cycles six colors) |
 | gates, their nodes and primitive | glyphs (the reference renderer draws CX as a dot and a ring, and other gates as a labelled ring) |
 | stabilizers in effect, node and panel lifetimes | how edges are drawn (the reference renderer draws graphs with more than 150 edges lighter) |
-| which node each physical qubit stands for, and when; qubit positions and moves | whether to show them, and how to scale positions (the reference renderer puts its two closest qubits 28 px apart) |
+| which node each physical qubit stands for, and when; physical-qubit positions and moves | whether to show them, and how to scale positions (the reference renderer puts its two closest qubits 28 px apart) |
 | frame order, `t`, `tick` | playback speed, captions |
 
 The reference renderer is `epic.export.animation` (see [experiment_export.md](experiment_export.md#renderings-epicexportanimation)). To check another renderer, compare a few frames side by side with `render_frame_svg(trace, k)` on the same `trace.json`.

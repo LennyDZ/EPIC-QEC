@@ -76,8 +76,9 @@ class QECCompiler:
             if isinstance(gadget, AllocCode):
                 if gadget.code_varname in logical_in_patches:
                     raise ValueError(
-                        f"Code '{gadget.code_varname}' is already allocated; "
-                        "free it (FreeCode) before allocating that name again."
+                        f"A code named '{gadget.code_varname}' is already "
+                        "allocated; free it (FreeCode) before allocating "
+                        "another code under that name."
                     )
                 live = {q.name for patch in logical_in_patches.values() for q in patch}
                 for q in gadget.logical_qubits_varnames:

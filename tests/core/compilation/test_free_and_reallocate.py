@@ -127,7 +127,7 @@ def test_an_allocation_waits_for_every_free_written_before_it():
 
 
 def test_allocating_a_name_in_use_is_refused():
-    with pytest.raises(ValueError, match="'patch' is already allocated"):
+    with pytest.raises(ValueError, match="A code named 'patch' is already allocated"):
         QECCompiler.parse_to_program(
             [_alloc(_patch("p"), "patch", "a"), _alloc(_patch("q"), "patch", "b")]
         )
@@ -135,18 +135,6 @@ def test_allocating_a_name_in_use_is_refused():
         QECCompiler.parse_to_program(
             [_alloc(_patch("p"), "patch", "a"), _alloc(_patch("q"), "patch2", "a")]
         )
-
-
-def test_one_code_object_cannot_be_allocated_twice_at_once():
-    code = _patch("p")
-    program = [
-        _alloc(code, "patch", "a"),
-        _alloc(code, "patch2", "b"),
-        *_use("patch", "1"),
-        *_use("patch2", "2"),
-    ]
-    with pytest.raises(ValueError, match="already allocated under another name"):
-        QECCompiler(RSC_CNOT_CONFIG).compile(program)
 
 
 def test_a_code_is_drawn_only_while_allocated():

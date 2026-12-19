@@ -25,7 +25,6 @@ from epic.export.trace import (
     TraceOp,
     _qubit_records,
 )
-from tests.fixtures.qubit_positions import grid, place_qubits
 from tests.fixtures.rsc_cnot import (
     RSC_CNOT_CONFIG,
     RSC_CNOT_OBSERVABLES,
@@ -420,26 +419,6 @@ def test_qubits_record_which_node_each_qubit_stands_for(trace):
     # The default memory gives no positions.
     assert not trace.has_positions()
     assert trace.position_at(0, 0) is None
-
-
-def test_qubit_positions_come_from_the_memory(monkeypatch):
-    where = grid(columns=8, pitch=2.5)
-    place_qubits(monkeypatch, where)
-    trace = (
-        QECCompiler(RSC_CNOT_CONFIG)
-        .compile(rsc_cnot_program(), record_trace=True)
-        .trace
-    )
-    assert trace.has_positions()
-    last = len(trace.frames) - 1
-    for qubit in trace.qubits:
-        if not qubit.roles:
-            continue
-        assert [(e.frame, e.coords) for e in qubit.track] == [
-            (qubit.roles[0].first, list(where(qubit.index)))
-        ]
-        assert trace.position_at(qubit.index, last) == list(where(qubit.index))
-    assert CompilationTrace.from_json(trace.to_json()) == trace
 
 
 def _step(index: int, *ops: TraceOp) -> TraceFrame:

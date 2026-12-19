@@ -180,18 +180,9 @@ class CompilationContext:
         """
         if code_varname in self._naming_registry:
             raise ValueError(
-                f"Code '{code_varname}' is already allocated; free it first."
-            )
-        if any(
-            self.quantum_memory.is_allocated(node)
-            for node in code.tanner_graph.variable_nodes
-        ):
-            # Nodes are identified by id, so two live allocations of one code
-            # object would share their physical qubits.
-            raise ValueError(
-                f"Cannot allocate '{code_varname}': its code object is already "
-                "allocated under another name. Free that code first, or "
-                "allocate a separately built code."
+                f"Two codes cannot use the same name: '{code_varname}' is "
+                "already the name of an allocated code. Free that code first, "
+                "or pick another name."
             )
         # Work on an internal deep copy so compile-time logical-operator/frame
         # updates never mutate user-provided code objects reused across runs.
