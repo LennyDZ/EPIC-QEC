@@ -48,16 +48,8 @@ where = ["src"]
 include = [
 	"epic",
 	"epic.*",
-	"core",
-	"core.*",
-	"modules",
-	"modules.*",
-	"experiment",
-	"experiment.*",
 	"debug",
 	"debug.*",
-	"visualization",
-	"visualization.*",
 ]
 namespaces = true
 

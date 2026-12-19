@@ -8,6 +8,8 @@ For more complete documentation, especially if you want to implement your own mo
 
 For advanced imlementation detail go see [the core compilation logic guide](docs/core_logic.md).
 
+Compilation is reproducible by default (same program, same Stim output). To trade that for a little speed, pass `"reproducible": False` in the compiler config; see [reproducible compilation](docs/reproducibility.md).
+
 Contributions, suggestions and feedbacks are welcome, please have a look at <contrib_guide> for more informations.
 
 

@@ -19,7 +19,6 @@ from epic.core.qec_object import (
     NodeKnowledge,
 )
 from epic.core.qec_primitives.interfaces import ExtractSyndrome, PrimitiveImplementation
-from epic.core.visualization.quantum_program_vis import draw_quantum_program
 
 
 class RSCSyndromeExtraction(PrimitiveImplementation[ExtractSyndrome]):

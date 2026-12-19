@@ -1,4 +1,5 @@
 from typing import Dict, List, Tuple
+from epic.core.data_structure.physical_qubit import PhysicalQubit
 from epic.core.data_structure.quantum_program import QuantumProgram
 
 from types import MappingProxyType
@@ -11,6 +12,8 @@ from .compiled_experiment import CompiledExperiment
 from .measurement_record import MeasurementRecord
 from .quantum_memory import QuantumMemory
 from ..data_structure import TannerNode, QuantumProgram, QProgOperation
+from ..reproducibility import sorted_nodes
+from ..reproducibility import is_reproducible
 from ..qec_object import (
     LogicalOperator,
     LogicalQubit,
@@ -89,6 +92,7 @@ class CompilationContext:
             program=self._output_program,
             detectors=self._detectors,
             observables=[self._uuid_memory[obs_id] for obs_id in self._observables],
+            reproducible=is_reproducible(),
         )
 
     def _resolve_measurement(self, measurement: Measurement) -> Measurement:
@@ -138,7 +142,9 @@ class CompilationContext:
         else:
             self._detectors.append(detector)
 
-    def add_circuit_operation(self, instruction: QProgOperation | List[QProgOperation] | QuantumProgram):
+    def add_circuit_operation(
+        self, instruction: QProgOperation | List[QProgOperation] | QuantumProgram
+    ):
         """Append one circuit instruction or a list of instructions."""
         if isinstance(instruction, list):
             self._output_program.add_operations(instruction)
@@ -163,7 +169,7 @@ class CompilationContext:
 
     def register_code(
         self, lqb_name: List[str], code: StabilizerCode, code_varname: str
-    ):
+    ) -> List[PhysicalQubit]:
         """
         Register a code, its logical qubits, and their logical operators.
         Allocate physical qubits for the data qubits nodes
@@ -174,6 +180,7 @@ class CompilationContext:
 
         self._uuid_memory[code_copy.id] = code_copy
         self._naming_registry[code_varname] = code_copy.id
+
         for idx, qubit in enumerate(code_copy.logical_qubits):
             self._uuid_memory[qubit.id] = qubit
             self._naming_registry[lqb_name[idx]] = qubit.id
@@ -181,11 +188,18 @@ class CompilationContext:
             for op in [qubit.logical_x, qubit.logical_z]:
                 self._uuid_memory[op.id] = op
                 self._operator_to_qubit[op.id] = qubit.id
+        # In reproducible mode, nodes are taken in creation order so each data node
+        # gets the same physical qubit index on every run (variable_nodes is a set,
+        # iterated in hash order). On its own this only relabels qubits, but
+        # ZXColoringExtraction orders edges by qubit index before its greedy
+        # coloring, so without it the CNOT schedule (and possibly the circuit
+        # distance) would change between runs. It also keeps qubit numbers stable,
+        # so Stim outputs can be diffed. In fast mode sorted_nodes is a no-op.
+        # See docs/reproducibility.md.
         physical_qubits = self.quantum_memory.allocate_qubits_to_node(
-            nodes=list(code_copy.tanner_graph.variable_nodes)
+            nodes=sorted_nodes(code_copy.tanner_graph.variable_nodes)
         )
         return physical_qubits
-
 
     def unregister_code(self, code_varname: str):
         """Remove a registered code and all objects derived from it."""

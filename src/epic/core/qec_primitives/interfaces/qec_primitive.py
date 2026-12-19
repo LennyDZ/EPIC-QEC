@@ -37,19 +37,19 @@ class QECPrimitive(ABC, BaseModel):
         return distance
 
     @model_validator(mode="after")
-    def validate_qubits_in_target(cls, model):
+    def validate_qubits_in_target(self):
         """Ensure all data node in the primitive's Tanner graph target have corresponding physical qubits."""
-        if not model.physical_data_qubits:
-            return model
+        if not self.physical_data_qubits:
+            return self
 
-        target_nodes = set(model.target.variable_nodes)
-        allocated_nodes = set(model.physical_data_qubits.keys())
+        target_nodes = set(self.target.variable_nodes)
+        allocated_nodes = set(self.physical_data_qubits.keys())
         if not target_nodes.issubset(allocated_nodes):
             missing = target_nodes - allocated_nodes
             raise ValueError(
                 f"Data nodes {missing} in the primitive's target do not have corresponding physical data qubits allocated."
             )
-        return model
+        return self
 
     def to_payload(self) -> dict[str, Any]:
         """Serialize the primitive while preserving its Tanner-graph target."""

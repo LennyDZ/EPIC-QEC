@@ -1,4 +1,4 @@
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Tuple
 from uuid import UUID
 
 from epic.core.compilation.measurement_record import MeasurementRecordView
@@ -19,6 +19,7 @@ from epic.core.qec_object import (
 )
 from epic.core.qec_primitives.interfaces.extract_syndrome import ExtractSyndrome
 from epic.core.qec_primitives.interfaces.qec_primitive import PrimitiveImplementation
+from epic.core.reproducibility import is_reproducible
 
 
 class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
@@ -29,8 +30,10 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
     """
 
     @staticmethod
-    def _color_edges(edges: set[TannerEdge]) -> Tuple[Dict[TannerEdge, int], int]:
+    def _color_edges(edges: Iterable[TannerEdge]) -> Tuple[Dict[TannerEdge, int], int]:
         # Greedily assign each edge to the first layer where neither endpoint is used.
+        # The schedule depends on the order of `edges` (fixed in reproducible mode).
+        # Edges are only iterated here; lookups go through the dicts, so O(1) each.
         coloring: Dict[TannerEdge, int] = {}
         used_colors_by_node: Dict[TannerNode, set[int]] = {}
         max_color = -1
@@ -82,14 +85,29 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         node_to_qubit = {**checks_qubits, **data_qubits}
 
+        # Tanner nodes are keyed by random UUIDs, so set iteration order changes from
+        # run to run, and the greedy coloring (the CNOT schedule) with it. In
+        # reproducible mode, color edges in (check qubit, data qubit) index order:
+        # one O(E log E) sort per primitive, next to emitting rounds * E CNOTs.
+        def _edge_key(edge: TannerEdge) -> Tuple[int, int]:
+            return (
+                node_to_qubit[edge.check_node].integer_index,
+                node_to_qubit[edge.variable_node].integer_index,
+            )
+
         for qubit in node_to_qubit.values():
             program.add_qubit(qubit)
 
         # Separate X and Z edges
         tanner = instruction.target
-        x_edges = set()
-        z_edges = set()
-        for edge in tanner.edges:
+        x_edges: List[TannerEdge] = []
+        z_edges: List[TannerEdge] = []
+        edges_in_order = (
+            sorted(tanner.edges, key=_edge_key) if is_reproducible() else tanner.edges
+        )
+        # x_edges / z_edges are only iterated (never searched), so lists cost nothing
+        # over sets; the Tanner graph itself keeps its sets.
+        for edge in edges_in_order:
             if edge.check_node.check_type is None:
                 raise ValueError(
                     f"Check node {edge.check_node} does not have a check type. The Tanner Graph may not be CSS."
@@ -98,12 +116,12 @@ class ZXColoringExtraction(PrimitiveImplementation[ExtractSyndrome]):
                 edge.check_node.check_type == PauliChar.X
                 or edge.pauli_checked == PauliChar.X
             ):
-                x_edges.add(edge)
+                x_edges.append(edge)
             elif (
                 edge.check_node.check_type == PauliChar.Z
                 or edge.pauli_checked == PauliChar.Z
             ):
-                z_edges.add(edge)
+                z_edges.append(edge)
             else:
                 raise ValueError(
                     f"Edge {edge} is not properly labeled as X or Z. Check the Tanner graph."
