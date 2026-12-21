@@ -1,5 +1,5 @@
 from functools import cached_property
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -101,6 +101,11 @@ class CompiledExperiment(BaseModel):
     # Set by the compiler from its "reproducible" option (see epic.core.reproducibility).
     # When True, to_stim_program writes instructions and detectors in a canonical order.
     reproducible: bool = True
+
+    # Step-by-step record of the compilation, when compiled with record_trace=True:
+    # an epic.export.trace.CompilationTrace (typed Any so that core does not import
+    # epic.export).
+    trace: Any = None
 
     def _rec_negative_index(self, measurement: Measurement) -> int:
         """Return the Stim ``rec`` offset for a recorded measurement."""

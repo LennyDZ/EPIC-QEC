@@ -38,3 +38,6 @@ src/epic/core/compilation/qec_compiler_old.py
 
 # Untitled scratch notebooks
 Untitled*.ipynb
+
+# Experiment exports (benchmark libraries), e.g. examples/surface_code_memory.py
+benchmarks/
