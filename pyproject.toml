@@ -53,6 +53,9 @@ include = [
 ]
 namespaces = true
 
+[tool.setuptools.package-data]
+"epic.modules.stabilizers_codes" = ["data/hgp/*.npz"]
+
 [tool.black]
 line-length = 88
 target-version = ["py312"]

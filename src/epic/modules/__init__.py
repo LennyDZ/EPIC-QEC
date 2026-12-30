@@ -15,6 +15,7 @@ from .qec_primitives import (
 )
 from .stabilizers_codes import (
     CSSCode,
+    HGP,
     NullCode,
     RotatedSurfaceCode,
     SurfaceCode,
@@ -23,6 +24,7 @@ from .stabilizers_codes import (
 
 __all__ = [
     "CSSCode",
+    "HGP",
     "HomologicalMeasurement",
     "InitCode",
     "NaiveLogicalMeasurement",
