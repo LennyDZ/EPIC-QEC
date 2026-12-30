@@ -2,6 +2,7 @@ from typing import Dict, List, Tuple
 from epic.core.data_structure.physical_qubit import PhysicalQubit
 from epic.core.data_structure.quantum_program import QuantumProgram
 
+from collections import Counter
 from types import MappingProxyType
 from typing import Any, Dict, List, Set, Tuple, TypeVar, overload
 from uuid import UUID
@@ -57,6 +58,11 @@ class CompilationContext:
 
         self._compilation_time = (0, 0)
 
+        # Syndrome round of each measurement, and the first round each qubit is free
+        # for (see record_rounds).
+        self._measurement_rounds: Dict[UUID, int] = {}
+        self._next_round: Dict[PhysicalQubit, int] = {}
+
     def read_variable(self, varname: str) -> Any:
         """Return the object registered under a variable name."""
         if varname not in self._naming_registry:
@@ -92,6 +98,7 @@ class CompilationContext:
             program=self._output_program,
             detectors=self._detectors,
             observables=[self._uuid_memory[obs_id] for obs_id in self._observables],
+            measurement_rounds=self._measurement_rounds,
             reproducible=is_reproducible(),
         )
 
@@ -154,6 +161,27 @@ class CompilationContext:
     def output_operation_count(self) -> int:
         """Number of operations in the output program so far."""
         return len(self._output_program.operations)
+
+    def record_rounds(self, first_operation: int, measurements: List[Measurement]):
+        """Number the syndrome rounds of the primitive just added to the output.
+
+        The primitive starts once all its qubits are done with the rounds of earlier
+        primitives, so primitives on disjoint qubits run in the same rounds. Its k-th
+        measurement of a node is in its k-th round.
+
+        Args:
+            first_operation: Index of the primitive's first operation in the output.
+            measurements: The primitive's measurements, in time order for each node.
+        """
+        operations = self._output_program.operations[first_operation:]
+        qubits = {q for operation, _ in operations for q in operation.targets}
+        start = max((self._next_round.get(q, 0) for q in qubits), default=0)
+        rounds: Counter[UUID] = Counter()
+        for m in measurements:
+            self._measurement_rounds[m.id] = start + rounds[m.node_id]
+            rounds[m.node_id] += 1
+        end = start + max(rounds.values(), default=0)
+        self._next_round.update(dict.fromkeys(qubits, end))
 
     def get_observable_by_id(self, obs_id: UUID) -> Observable:
         """Return an observable by UUID."""

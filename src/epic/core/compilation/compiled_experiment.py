@@ -23,6 +23,16 @@ _TWO_QUBIT_GATES = {
 }
 
 
+def _time_coordinates(time: int) -> Tuple[int, int, int]:
+    """Stim coordinates of a detector that only has a time, as window decoders read it.
+
+    ldpc (3 or later) reads the time third, as in Stim's ``(x, y, t)``, and qldpc
+    first. The -1 is no position: ldpc takes three coordinates with even x and y for a
+    check of Stim's rotated surface code, and would read a wrong X/Z type from them.
+    """
+    return (time, -1, time)
+
+
 def _canonical_targets(name: str, indices: List[int]) -> List[int]:
     """Qubit indices of one instruction in a canonical order, when that is safe.
 
@@ -98,6 +108,10 @@ class CompiledExperiment(BaseModel):
 
     measurement_to_index: Dict[Measurement, int] = {}
 
+    # Syndrome round of each measurement, by measurement id: the time coordinate of
+    # the detectors (see detector_times).
+    measurement_rounds: Dict[UUID, int] = {}
+
     # Set by the compiler from its "reproducible" option (see epic.core.reproducibility).
     # When True, to_stim_program writes instructions and detectors in a canonical order.
     reproducible: bool = True
@@ -123,8 +137,25 @@ class CompiledExperiment(BaseModel):
         """Format a measurement reference as a Stim ``rec[...]`` term."""
         return f"rec[{self._rec_negative_index(measurement)}]"
 
-    def _format_detector_line(self, detector: Detector) -> str:
-        """Build the Stim line for a detector and its measurement references."""
+    def detector_times(self) -> Dict[UUID, int]:
+        """Time of each detector, by detector id: the round of its last measurement.
+
+        Times count the rounds that complete a detector, from 0 and without gaps:
+        qldpc's SlidingWindowDecoder drops detectors when the first time is not 0.
+        """
+        rounds = {}
+        for d in self.detectors:
+            known = [self.measurement_rounds.get(m.id) for m in d.measurements]
+            if known and None not in known:
+                rounds[d.id] = max(known)
+        times = {r: t for t, r in enumerate(sorted(set(rounds.values())))}
+        return {detector_id: times[r] for detector_id, r in rounds.items()}
+
+    def _format_detector_line(self, detector: Detector, time: int | None = None) -> str:
+        """Build the Stim line for a detector and its measurement references.
+
+        A detector without coordinates of its own gets those of ``time``.
+        """
         if self.reproducible:
             measurements = sorted(
                 detector.measurements, key=lambda m: self.measurement_to_index.get(m, -1)
@@ -132,8 +163,11 @@ class CompiledExperiment(BaseModel):
         else:
             measurements = detector.measurements
         rec_terms = [self._measurement_to_rec_term(m) for m in measurements]
-        if detector.coordinates:
-            coords = ", ".join(str(c) for c in detector.coordinates)
+        coordinates = detector.coordinates
+        if not coordinates and time is not None:
+            coordinates = _time_coordinates(time)
+        if coordinates:
+            coords = ", ".join(str(c) for c in coordinates)
             return f"DETECTOR({coords}) {' '.join(rec_terms)} # {detector.tag}"
         return f"DETECTOR {' '.join(rec_terms)} # {detector.tag}"
 
@@ -201,10 +235,11 @@ class CompiledExperiment(BaseModel):
             )
         else:
             ordered_detectors = self.detectors
+        times = self.detector_times()
         for i, detector in enumerate(ordered_detectors):
             pre = f"""# Detector {detector.tag} includes measurements: {[m.tag for m in detector.measurements]}"""
             verb = f" - Det Idx: {i}"
-            l = self._format_detector_line(detector)
+            l = self._format_detector_line(detector, times.get(detector.id))
             if verbose:
                 lines.append(pre)
                 lines.append(l + verb)
