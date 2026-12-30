@@ -46,13 +46,13 @@ From these data, the `compile` method must build the following:
 - A list of `Detector`s. They define parity constraints as sets of `Measurement`s.
 - A new, updated `DetectorGraphPort`. This is a dictionary that contains knowledge about the state of each node, or physical qubit, when entering the primitive. It is used to build detectors that depend on measurements from both the previous and the current primitive.
 
-The example below gives an overview of how to build a primitive for syndrome measurement in a rotated
-surface code. The full code can be found in `modules/syndrome_extraction/rsc_syndrome_extraction.py`.
+The example below gives an overview of how to build a primitive for syndrome measurement in a surface
+code, rotated or not. The full code can be found in `modules/qec_primitives/syndrome_extraction/rsc_syndrome_extraction.py`.
 
 ```python
 # This implements the ExtractSyndrome primitive
 class RSCSyndromeExtraction(PrimitiveImplementation[ExtractSyndrome]):
-    """RSC implementation of syndrome extraction that directly measures the stabilizers without any optimization."""
+    """Syndrome extraction for surface codes, rotated or not, in four CNOT layers."""
 
     def compile(
         self,
@@ -123,59 +123,31 @@ class RSCSyndromeExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         # SYNDROME EXTRACTION CIRCUIT
         single_round_instructions: List[QProgOperation] = []
-        node_measured = []
-        x_checks = []
-        t1 = []
-        t2 = []
-        t3 = []
-        t4 = []
-        for check in check_nodes:
-            neighourhood = instruction.target.get_neighbourhood(check)
-            if check.check_type == PauliChar.X:
-                x_checks.append(check)
-            ne, se, nw, sw = None, None, None, None
-            for n in neighourhood:
-                if not isinstance(n.coordinates, tuple) or not isinstance(
-                    check.coordinates, tuple
-                ):
-                    raise ValueError(
-                        "Node coordinates must be tuples for the current partitioning logic."
-                    )
+        node_measured = list(check_nodes)
+        x_checks = [c for c in node_measured if c.check_type == PauliChar.X]
 
-                x_idx = 0 if n.coordinates[2] == check.coordinates[2] else 2
-                y_idx = 1 if n.coordinates[3] == check.coordinates[3] else 3
-                dx = n.coordinates[x_idx] > check.coordinates[x_idx]
-                dy = n.coordinates[y_idx] > check.coordinates[y_idx]
+        neighbours = {}
+        for check in node_measured:
+            if check.check_type not in (PauliChar.X, PauliChar.Z):
+                raise ValueError(
+                    f"Unsupported check type: {check.check_type} in surface code"
+                )
+            neighbours[check] = self._neighbours_by_direction(
+                check, instruction.target.get_neighbourhood(check)  # type: ignore
+            )
+        schedule = self._select_schedule(
+            {d for by_d in neighbours.values() for d in by_d}
+        )
 
-                match (dx, dy):
-                    case (False, True):
-                        nw = n
-                    case (False, False):
-                        sw = n
-                    case (True, False):
-                        se = n
-                    case (True, True):
-                        ne = n
-                    case _:
-                        raise ValueError(
-                            f"Unexpected relative coordinates between check node {check.id} and its neighbor {n.id}: {(dx, dy)}. This likely means that the partitioning logic does not match the expected layout."
-                        )
-            match check.check_type:
-                case PauliChar.Z:
-                    t1.append((se, check)) if se is not None else None
-                    t2.append((ne, check)) if ne is not None else None
-                    t3.append((sw, check)) if sw is not None else None
-                    t4.append((nw, check)) if nw is not None else None
-                case PauliChar.X:
-                    t1.append((check, se)) if se is not None else None
-                    t2.append((check, sw)) if sw is not None else None
-                    t3.append((check, ne)) if ne is not None else None
-                    t4.append((check, nw)) if nw is not None else None
-                case _:
-                    raise ValueError(
-                        f"Unsupported check type: {check.check_type} in rotated surface code"
-                    )
-            node_measured.append(check)
+        # (control, target) pairs of each layer.
+        cnot_layers: List[List[Tuple[TannerNode, TannerNode]]] = [[], [], [], []]
+        for check in node_measured:
+            for layer, direction in zip(cnot_layers, schedule[check.check_type]):
+                data = neighbours[check].get(direction)
+                if data is None:
+                    continue  # Check on the boundary
+                is_x = check.check_type == PauliChar.X
+                layer.append((check, data) if is_x else (data, check))
 
         single_round_instructions.append(tick_on_all_qb)
         for xc in x_checks:
@@ -187,8 +159,8 @@ class RSCSyndromeExtraction(PrimitiveImplementation[ExtractSyndrome]):
                 )
             )
         single_round_instructions.append(tick_on_all_qb)
-        for t in [t1, t2, t3, t4]:
-            for con, tar in t:
+        for layer in cnot_layers:
+            for con, tar in layer:
                 single_round_instructions.append(
                     QProgOperation(
                         name="CX",
@@ -262,6 +234,16 @@ class RSCSyndromeExtraction(PrimitiveImplementation[ExtractSyndrome]):
 
         return program, measurements_ordered, detectors, new_graph_port
 ```
+
+The CNOT schedule comes from the node coordinates. `_neighbours_by_direction` finds where each data qubit sits relative to its check, and `_select_schedule` picks the order in which each type of check interacts with its data qubits:
+
+| Layout | X checks | Z checks | CNOT layers |
+|---|---|---|---|
+| `RotatedSurfaceCode` | SE, SW, NE, NW | SE, NE, SW, NW | 4 |
+| `UnrotatedSurfaceCode` | W, N, S, E | W, S, N, E | 4 |
+| `RepetitionCode` (one row of the unrotated layout) | W, E | W, E | 2 |
+
+A check with two data qubits in the same direction, or a code that mixes the two layouts, raises a `ValueError`. Use `ZXColoringExtraction` for other CSS codes: it needs no coordinates, but it measures the X and Z checks one after the other, so its circuits are deeper.
 
 This snippet skips the hard part that implements the detector linked with the previous primitive by wrapping it into the `_detector_round_zero` method. A detailed description of how this function works is provided in the next section.
 
