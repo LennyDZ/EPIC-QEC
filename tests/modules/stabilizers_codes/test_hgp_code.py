@@ -1,4 +1,4 @@
-"""Hypergraph product codes, checked against SurfaceCode and the qec package."""
+"""Hypergraph product codes, checked against UnrotatedSurfaceCode and the qec package."""
 
 from hashlib import sha256
 from itertools import product
@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from ldpc import mod2
 
-from epic import HGP, PauliChar, SurfaceCode
+from epic import HGP, PauliChar, UnrotatedSurfaceCode
 
 HAMMING = np.array(
     [[1, 0, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 0, 1], [0, 0, 1, 0, 1, 1, 1]]
@@ -52,7 +52,7 @@ def _assert_valid(code):
 
 def test_repetition_product_is_the_surface_code():
     hgp = HGP.from_parameters(13, 1, 3)
-    surface = SurfaceCode.from_distance(3, system=(0, 0))
+    surface = UnrotatedSurfaceCode.from_distance(3)
 
     def edges(code):
         return {

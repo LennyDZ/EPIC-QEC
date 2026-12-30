@@ -5,8 +5,8 @@ import numpy as np
 from epic.modules.stabilizers_codes.css_code import CSSCode
 
 
-class SurfaceCode(CSSCode):
-    """Represents a planar surface code with open boundaries. The code is defined by its distance, which determines the size of the lattice and the number of qubits and checks. The code has one logical qubit, with the logical X operator connecting the top and bottom boundaries (smooth) and the logical Z operator connecting the left and right boundaries (rough)."""
+class UnrotatedSurfaceCode(CSSCode):
+    """Represents an unrotated planar surface code with open boundaries. The code is defined by its distance, which determines the size of the lattice and the number of qubits and checks. The code has one logical qubit, with the logical X operator connecting the top and bottom boundaries (smooth) and the logical Z operator connecting the left and right boundaries (rough)."""
 
     @staticmethod
     def _build_css_pcm(
@@ -89,9 +89,9 @@ class SurfaceCode(CSSCode):
         cls,
         distance: int,
         code_name: str = "surface",
-        system: tuple[int, int] | None = None,
-    ) -> "SurfaceCode":
-        """Construct a planar surface code of the given distance.
+        system_coordinate: Tuple[int, int] = (0, 0),
+    ) -> "UnrotatedSurfaceCode":
+        """Construct an unrotated planar surface code of the given distance.
 
         Parameters
         ----------
@@ -99,16 +99,17 @@ class SurfaceCode(CSSCode):
             Code distance (>= 2).
         code_name : str, optional
             Human-readable name for the code.
-        system : tuple[int, int] | None, optional
-            When provided, all node coordinates are extended to 4D as
-            ``(x, y, system[0], system[1])``.  This lets multiple codes live in
-            distinct sub-plots of the ``TannerGraphVisualizer`` 4D layout.
+        system_coordinate : Tuple[int, int], optional
+            Position of the patch, appended to the coordinates of all its nodes.
+            This lets multiple codes live in distinct sub-plots of the
+            ``TannerGraphVisualizer`` 4D layout.
         """
         hx, hz, var_coordinate, check_coordinate = cls._build_css_pcm(distance)
         logical_qubits = cls._build_default_logicals(distance, var_coordinate)
-        if system is not None:
-            var_coordinate = {k: v + system for k, v in var_coordinate.items()}
-            check_coordinate = {k: v + system for k, v in check_coordinate.items()}
+        var_coordinate = {k: v + system_coordinate for k, v in var_coordinate.items()}
+        check_coordinate = {
+            k: v + system_coordinate for k, v in check_coordinate.items()
+        }
         code = cls.from_css_pcm(
             code_name=code_name,
             hx=hx,
@@ -118,3 +119,7 @@ class SurfaceCode(CSSCode):
             check_coordinate=check_coordinate,
         )
         return code
+
+
+# Former name, kept so that existing code still works.
+SurfaceCode = UnrotatedSurfaceCode

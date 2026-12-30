@@ -21,7 +21,7 @@ class HGP(CSSCode):
 
     Nodes are placed on the grid (seed 1, seed 2), with the bits of each seed at even
     coordinates and its checks at odd ones. Two repetition codes give the layout
-    of ``SurfaceCode``.
+    of ``UnrotatedSurfaceCode``.
     """
 
     @staticmethod

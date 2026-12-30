@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 
 from debug.warnings import UnpairedLogicalOperatorsWarning
-from epic import CSSCode, RotatedSurfaceCode, SurfaceCode, ToricCode
+from epic import (
+    CSSCode,
+    RepetitionCode,
+    RotatedSurfaceCode,
+    ToricCode,
+    UnrotatedSurfaceCode,
+)
 
 
 def _four_two_two(z_logicals):
@@ -21,7 +27,12 @@ def test_paired_logical_operators_do_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         _four_two_two([[1, 0, 1, 0], [1, 1, 0, 0]])
-        for code in (RotatedSurfaceCode, SurfaceCode, ToricCode):
+        for code in (
+            RepetitionCode,
+            RotatedSurfaceCode,
+            ToricCode,
+            UnrotatedSurfaceCode,
+        ):
             code.from_distance(3)
 
 

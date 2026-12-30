@@ -17,9 +17,11 @@ from .stabilizers_codes import (
     CSSCode,
     HGP,
     NullCode,
+    RepetitionCode,
     RotatedSurfaceCode,
     SurfaceCode,
     ToricCode,
+    UnrotatedSurfaceCode,
 )
 
 __all__ = [
@@ -33,11 +35,13 @@ __all__ = [
     "RSCSurgery",
     "RSCSyndromeExtraction",
     "ReadoutCode",
+    "RepetitionCode",
     "RotatedSurfaceCode",
     "SimpleGateApplication",
     "SimpleSyndromeExtraction",
     "SurfaceCode",
     "ToricCode",
+    "UnrotatedSurfaceCode",
     "ZXColoringExtraction",
     "qec_gadgets",
     "qec_primitives",
