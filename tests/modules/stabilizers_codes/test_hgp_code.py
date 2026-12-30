@@ -119,6 +119,26 @@ def test_from_seeds(h1, h2, expected):
     _assert_valid(code)
 
 
+@pytest.mark.parametrize(
+    "parameters, max_check_weight, n, weight",
+    [
+        ((13, 1, 3), None, 9, 4),  # the rotated surface code
+        ((58, 16, 3), None, 49, 12),
+        ((58, 16, 3), 9, 52, 9),
+        ((225, 9, 6), None, 207, 12),
+    ],
+)
+def test_reduced_code(parameters, max_check_weight, n, weight):
+    code = HGP.from_parameters(
+        *parameters, reduced=True, max_check_weight=max_check_weight
+    )
+    assert (code.n, code.k, code.d) == (n, *parameters[1:])
+    assert max(h.sum(axis=1).max() for h in _checks(code)) == weight
+    nodes = code.tanner_graph.variable_nodes | code.tanner_graph.check_nodes
+    assert len({node.coordinates for node in nodes}) == len(nodes)
+    _assert_valid(code)
+
+
 def test_logical_basis_on_random_seeds():
     rng = np.random.default_rng(0)
     for _ in range(20):
@@ -138,6 +158,12 @@ def test_invalid_input():
         HGP.from_seeds(2 * HAMMING)
     with pytest.raises(ValueError, match="2D"):
         HGP.from_seeds(HAMMING[0])
+    with pytest.raises(ValueError, match="full rank"):
+        HGP.from_seeds(RING, reduced=True)
+    with pytest.raises(ValueError, match="already has checks of weight 7"):
+        HGP.from_seeds(HAMMING, reduced=True, max_check_weight=6)
+    with pytest.raises(ValueError, match="only applies"):
+        HGP.from_seeds(HAMMING, max_check_weight=12)
 
 
 def test_system_coordinate_and_name():
