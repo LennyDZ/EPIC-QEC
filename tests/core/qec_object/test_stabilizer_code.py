@@ -2,6 +2,7 @@
 
 import pytest
 
+from debug.warnings import UnpairedLogicalOperatorsWarning
 from epic.core.qec_object.logical_qubit import LogicalQubit
 from epic.core.qec_object.stabilizer_code import StabilizerCode
 
@@ -98,3 +99,34 @@ class TestStabilizerCode:
         assert code.k == 1
         assert len(code.logical_qubits) == 1
         assert len(code.tanner_graph.variable_nodes) == 1
+
+    def test_unpaired_logical_operators_warn(
+        self, empty_check_tanner_graph, logical_x, logical_z
+    ) -> None:
+        # The second qubit has the operators of the first one, swapped.
+        qubits = [
+            LogicalQubit(name="q0", logical_x=logical_x, logical_z=logical_z),
+            LogicalQubit(name="q1", logical_x=logical_z, logical_z=logical_x),
+        ]
+        problems = "X_0 and X_1 anticommute; Z_0 and Z_1 anticommute"
+        with pytest.warns(UnpairedLogicalOperatorsWarning, match=problems):
+            StabilizerCode(
+                name="toy",
+                n=1,
+                k=2,
+                d=1,
+                tanner_graph=empty_check_tanner_graph,
+                logical_qubits=qubits,
+            )
+
+    def test_from_pcm_warns_on_unpaired_logical_operators(
+        self, one_qubit_css_pcm
+    ) -> None:
+        with pytest.warns(UnpairedLogicalOperatorsWarning, match="X_0 and Z_0 commute"):
+            StabilizerCode.from_pcm(
+                code_name="pcm",
+                simplectic_pcm=one_qubit_css_pcm,
+                logical_qubits=[([1], [0])],
+                var_coordinate={0: (0, 0)},
+                check_coordinate={0: (0, 1)},
+            )

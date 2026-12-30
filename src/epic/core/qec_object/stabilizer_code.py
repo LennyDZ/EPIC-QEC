@@ -1,8 +1,11 @@
+import warnings
 from typing import Dict, List, Tuple
 from uuid import UUID, uuid4
 
+import numpy as np
 from scipy.sparse import csr_matrix
 
+from debug.warnings import UnpairedLogicalOperatorsWarning
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..data_structure import (
@@ -126,9 +129,47 @@ class StabilizerCode(BaseModel):
                 )
 
         # TODO check logical operators aren't product of stabilizers
-        # TODO check logical operators X and Z of a given qubit anticommute
 
+        self._warn_if_logical_operators_unpaired()
         return self
+
+    def _warn_if_logical_operators_unpaired(self) -> None:
+        """Warn unless X_i and Z_i anticommute and all other logical operators commute.
+
+        The constructors from parity-check matrices call this themselves, since they
+        turn the algebraic validation off.
+        """
+        k = len(self.logical_qubits)
+        if k == 0:
+            return
+        operators = [lq.logical_x for lq in self.logical_qubits]
+        operators += [lq.logical_z for lq in self.logical_qubits]
+
+        rows, columns, x_part, z_part = [], [], [], []
+        column_of: Dict[UUID, int] = {}
+        for row, lop in enumerate(operators):
+            for pauli, node in zip(lop.operator.string, lop.target_nodes):
+                rows.append(row)
+                columns.append(column_of.setdefault(node.id, len(column_of)))
+                x_part.append(int(pauli in (PauliChar.X, PauliChar.Y)))
+                z_part.append(int(pauli in (PauliChar.Z, PauliChar.Y)))
+        shape = (2 * k, max(len(column_of), 1))
+        x = csr_matrix((x_part, (rows, columns)), shape=shape, dtype=int)
+        z = csr_matrix((z_part, (rows, columns)), shape=shape, dtype=int)
+        anticommute = (x @ z.T + z @ x.T).toarray() % 2
+
+        expected = np.kron([[0, 1], [1, 0]], np.eye(k, dtype=int))
+        names = [f"X_{i}" for i in range(k)] + [f"Z_{i}" for i in range(k)]
+        problems = [
+            f"{names[a]} and {names[b]} "
+            + ("anticommute" if anticommute[a, b] else "commute")
+            for a, b in np.argwhere(np.triu(anticommute != expected))
+        ]
+        if problems:
+            # stacklevel: the caller of the constructor from parity-check matrices.
+            warnings.warn(
+                UnpairedLogicalOperatorsWarning(self.name, problems), stacklevel=3
+            )
 
     def __hash__(self) -> int:
         return hash(self.id)
@@ -260,7 +301,7 @@ class StabilizerCode(BaseModel):
             edges=set(edges),
         )
 
-        return cls(
+        code = cls(
             n=n,
             k=k,
             d=d,
@@ -269,3 +310,5 @@ class StabilizerCode(BaseModel):
             logical_qubits=logical_qubits_list,
             validate_algebraic_properties=False,
         )
+        code._warn_if_logical_operators_unpaired()
+        return code
