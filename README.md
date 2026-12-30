@@ -10,6 +10,8 @@ For advanced imlementation detail go see [the core compilation logic guide](docs
 
 Compilation is reproducible by default (same program, same Stim output). To trade that for a little speed, pass `"reproducible": False` in the compiler config; see [reproducible compilation](docs/reproducibility.md).
 
+To see a compiled program step by step, compile with `record_trace=True` and render the trace as an animated SVG (one frame per circuit time step, linked back to the program). To package a program with its noise sweep, decoders and decoding results into one shareable zip, use `Experiment` and `ExperimentSpec` from `epic.export`; see [step-by-step visualization and experiment export](docs/experiment_export.md).
+
 Contributions, suggestions and feedbacks are welcome, please have a look at <contrib_guide> for more informations.
 
 

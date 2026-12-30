@@ -9,4 +9,6 @@ def test_size_limited_memory_free_qubits_are_existing_qubits():
 
 def test_ancillas_are_taken_lowest_index_first():
     memory = QuantumMemory(size_limit=6)
-    assert [q.integer_index for q in memory.get_ancilla_qubits(3, requestor_id=None)] == [0, 1, 2]
+    assert [
+        q.integer_index for q in memory.get_ancilla_qubits(3, requestor_id=None)
+    ] == [0, 1, 2]

@@ -1,4 +1,8 @@
-"""Public package facade for epic."""
+"""Public package facade for epic.
+
+The compiler and its data model. Step-by-step traces, their SVG renderings and
+experiment export live in :mod:`epic.export`, imported on its own.
+"""
 
 from importlib.metadata import PackageNotFoundError, version
 
