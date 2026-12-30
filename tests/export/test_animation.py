@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from epic import QECCompiler
+from epic import FreeCode, QECCompiler
 from epic.export.animation import (
     render_animation_svg,
     render_frame_svg,
@@ -89,12 +89,10 @@ def test_compile_writes_the_animation_to_visual_output_path(tmp_path):
     assert len(_frames(path.read_text())) == len(compiled.trace.frames)
 
 
-def test_program_without_gates_renders_an_empty_animation(
-    qec_compiler, alloc_code_gadget, free_code_gadget
-):
-    trace = qec_compiler.compile(
-        [alloc_code_gadget, free_code_gadget], record_trace=True
-    ).trace
+def test_program_without_gates_renders_an_empty_animation():
+    alloc = rsc_cnot_program()[0]
+    program = [alloc, FreeCode(code_varname=alloc.code_varname)]
+    trace = QECCompiler(RSC_CNOT_CONFIG).compile(program, record_trace=True).trace
     assert trace.frames == []
     for svg in (render_animation_svg(trace, hold=0.0), render_program_svg(trace)):
         ET.fromstring(svg)

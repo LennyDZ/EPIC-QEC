@@ -41,26 +41,26 @@ primitive.
 
 ### Nodes, not physical qubits
 
-Physical qubits are freed and reallocated: in the d=3 CNOT, the qubits that
-measure the control patch's checks later measure the target patch's checks,
-and in the HGP example one qubit is an HGP check ancilla, then an ancilla of
-`MZZ_ca`, then of `MXX_ta`. So the trace is built on Tanner nodes. Each
-primitive stores its own `{physical qubit: node}` map, and each gate is drawn
-on the nodes of the primitive that emitted it (`op.q` and `op.n` side by
-side). Which qubit the allocator hands back never changes the picture. A gate
-no primitive claims (none today) uses the last primitive emitted before it
-on that qubit.
+Physical qubits are freed and reallocated: in the d=3 CNOT, the physical
+qubits that measure the control patch's checks later measure the target
+patch's checks, and in the HGP example one physical qubit is an HGP check
+ancilla, then an ancilla of `MZZ_ca`, then of `MXX_ta`. So the trace is built
+on Tanner nodes. Each primitive stores its own `{physical qubit: node}` map,
+and each gate is drawn on the nodes of the primitive that emitted it (`op.q`
+and `op.n` side by side). Which physical qubit the allocator hands back never changes the
+picture. A gate no primitive claims (none today) uses the last primitive
+emitted before it on that physical qubit.
 
-The physical qubits are recorded too, for when it matters which qubit is
-which. `trace.qubits[q]` is the qubit with Stim index `q`: its `roles` say
-which node it stands for and when (from its first gate as that node to its
+The physical qubits are recorded too, for when it matters which one is
+which. `trace.qubits[q]` is the physical qubit with Stim index `q`: its
+`roles` say which node it stands for and when (from its first gate as that node to its
 last), and its `track` says where it is, read from `PhysicalQubit.position`
 on every gate. The default memory gives no positions, so `track` is absent
-today. A memory that places qubits under its own rules only has to set
-`PhysicalQubit.position`, and one that moves a qubit gives it a new position:
-the trace then records the move from the qubit's next gate on.
+today. A memory that places physical qubits under its own rules only has to
+set `PhysicalQubit.position`, and one that moves a physical qubit gives it a
+new position: the trace then records the move from its next gate on.
 `trace.node_of_qubit_at(q, k)` and `trace.position_at(q, k)` answer "what is
-qubit `q` doing at step `k`, and where is it".
+physical qubit `q` doing at step `k`, and where is it".
 
 The same holds for codes. A code allocated again after `FreeCode` keeps its
 Tanner nodes, so it is drawn where it was, and its stabilizers start again
@@ -149,35 +149,35 @@ a panel of its own next to the first.
 | `render_animation_svg` / `write_animation_svg` | one animated SVG with every frame; plays in any browser, also in `<img>` |
 | `render_frame_svg` / `write_frame_svgs` | static SVG of one frame / one file per frame (for figures) |
 | `render_program_svg` | program map: program qubits as rows, operations as boxes over their frames; operations of one or two steps (readouts) as dark markers, at least 7 px wide and named beside them, at any zoom |
-| `render_viewer_html` | single-file player: slider, play/pause, arrow keys, clickable program list, a "physical qubits" box, and a Code / Device switch when the trace has qubit positions |
+| `render_viewer_html` | single-file player: slider, play/pause, arrow keys, clickable program list, a "physical qubits" box, and a Code / Device switch when the trace has physical-qubit positions |
 
 Two views, picked with `view=` in the animation and frame renderers:
 
 - `view="code"` (default): Tanner nodes on their panels; gates are drawn on
-  the nodes their qubits stand for. Each node also carries its physical
-  qubit (`q<index>`) while the qubit stands for it. These labels are hidden
-  unless the `<svg>` has the class `qlabels`: `qubit_labels=True` sets it, and
+  the nodes their physical qubits stand for. Each node also carries its
+  physical qubit (`q<index>`) while it stands for the node. These labels are
+  hidden unless the `<svg>` has the class `qlabels`: `qubit_labels=True` sets it, and
   the viewer's "physical qubits" box toggles it.
 - `view="device"`: the physical qubits where the quantum memory places them
-  (`trace.qubits[].track`, `y` up, the two closest qubits 28 px apart), or in
-  index order when it gives no positions. Each qubit is a ring with its Stim
-  index; while it stands for a node, the ring holds that node's mark (circle
-  for data, colored square for a check). Gates are drawn between qubits, and a
-  qubit that moves gets a dashed line from its old position in the step it
-  arrives. Its element ids start with `d`, so it can share a page with the
+  (`trace.qubits[].track`, `y` up, the two closest 28 px apart), or in
+  index order when it gives no positions. Each physical qubit is a ring with
+  its Stim index; while it stands for a node, the ring holds that node's mark (circle
+  for data, colored square for a check). Gates are drawn between physical
+  qubits, and one that moves gets a dashed line from its old position in the
+  step it arrives. Its element ids start with `d`, so it can share a page with the
   code view.
 
 The animated SVG stays small because the static part (panels, nodes,
 the program map) is drawn once and each frame only adds what changes.
 Stabilizer edges hold for many frames, so each set of checks holding over the
 same frames is one `<path class="st" data-a="<first>" data-b="<last>">`,
-shown by its own CSS timing. Nodes are drawn only while they hold a qubit
-(`TraceNode.alive`), timed the same way: a code from the first gate after
+shown by its own CSS timing. Nodes are drawn only while they hold a physical
+qubit (`TraceNode.alive`), timed the same way: a code from the first gate after
 its `AllocCode` to its last gate before its `FreeCode` (to the end if never
 freed), so a patch stays while it idles between gadgets; a gadget's own nodes
 (a merge region, the ancilla system of a homological measurement) from the
 first gate on them, the reset, to the last, the measurement that frees their
-qubits. A panel is drawn while one of its nodes is. For the d=3 lattice-surgery CNOT of `getting_started.ipynb`
+physical qubits. A panel is drawn while one of its nodes is. For the d=3 lattice-surgery CNOT of `getting_started.ipynb`
 (51 qubits, 111 steps) it is 213 kB, 13 kB compressed; the trace JSON is
 118 kB, 11 kB compressed.
 
@@ -189,7 +189,7 @@ frame to show and to the `st` elements with `data-a <= k <= data-b`;
 
 Reading a frame: circles are data qubits, squares are checks (red X, blue Z).
 Gray lines are the stabilizers in effect (see above). Each active primitive
-has a color. The qubits it works on at this step get a halo of that color
+has a color. The nodes it works on at this step get a halo of that color
 (those its gates touch, and the checks it is measuring with their data
 qubits; not its whole graph, so a reset scheduled early does not light up a
 merge that has not started), and its gates of this step are drawn in its
@@ -271,7 +271,7 @@ rsc_cnot_d3/
 │   ├── trace.json                 CompilationTrace (section 1)
 │   ├── trace.schema.json          its JSON Schema (trace_format.md)
 │   ├── animation.svg
-│   ├── device.svg                 the device view; only if qubits have positions
+│   ├── device.svg                 the device view; only if physical qubits have positions
 │   ├── program.svg
 │   ├── viewer.html                open in a browser
 │   └── frames/frame_0000.svg ...  only with frames=True
@@ -340,7 +340,7 @@ several distances, sampled over a noise sweep.
 - The program is stored as its trace (names, gadget types and tags, timing),
   not as Python objects. `extra_files` can carry the source that built it.
 - No quantum memory sets `PhysicalQubit.position` yet, so the device view
-  lays qubits out in index order. A move is seen at the qubit's next gate:
+  lays physical qubits out in index order. A move is seen at the next gate:
   the compiler has no move instruction, so a move with no gate after it is
   not recorded.
 - Detectors are not yet linked to frames. Each detector's last measurement is

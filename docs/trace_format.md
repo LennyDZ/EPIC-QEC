@@ -67,7 +67,7 @@ qubits[q].roles[].first / .last, qubits[q].track[].frame → frame indices
 | `frames` | one time step: one Stim `TICK` layer that has at least one gate | `t`, `tick`, `ops`, `primitives`, `program_ops` |
 | `frames[k].ops` | one gate | `g` (Stim name), `q` (physical qubits), `n` (their nodes), `p` (primitive), `m` (measurement tag) |
 | `stabilizers` | one version of a check, as one primitive measures it | `p`, `c`, `first`, `last` |
-| `qubits` | one physical qubit; `qubits[q]` is the qubit with Stim index *q* | `roles` (`node`, `first`, `last`), `track` (`frame`, `coords`) |
+| `qubits` | one physical qubit; `qubits[q]` is the physical qubit with Stim index *q* | `roles` (`node`, `first`, `last`), `track` (`frame`, `coords`) |
 
 The schema describes each field fully. The notes below cover what isn't obvious from the field list.
 
@@ -78,56 +78,37 @@ The schema describes each field fully. The notes below cover what isn't obvious 
 
 ## What a frame shows
 
-The file stores the facts. A renderer derives each frame from them as follows (JavaScript, with `T` the parsed trace and `k` a frame index). EPIC's Python helpers `stabilizers_at` and `edges_at` compute the first two.
+The file stores the facts. A renderer derives frame *k* from them as follows.
 
-**Stabilizers in effect, and their edges.** Draw the edges of the stabilizers holding at frame *k*, and no other edges:
+**Stabilizers in effect, and their edges.** Draw the edges of the stabilizers holding at frame *k*, and no other edges (EPIC's `stabilizers_at` and `edges_at` compute them):
 
-```js
-const holding = T.stabilizers.filter(s => s.first <= k && k <= s.last);
-const edges = holding.flatMap(s =>
-  T.graphs[T.primitives[s.p].graph].edges.filter(([data, check]) => check === s.c));
-```
+- *The stabilizers holding:* the entries of `stabilizers` with `first` ≤ *k* ≤ `last`.
+- *The edges of one of them:* take the graph of its primitive, `graphs[primitives[p].graph]`, and keep the edges whose check is `c`.
 
-**Nodes and panels drawn.** A node is drawn while a physical qubit stands for it. A panel is drawn while any of its nodes is.
+**Nodes and panels drawn.** A node is drawn while a physical qubit is held for it:
 
-```js
-const last = T.frames.length - 1;
-const spans = node => node.alive ?? [[0, last]];
-const drawn = node => spans(node).some(([a, b]) => a <= k && k <= b);
-const panelDrawn = p => T.nodes.some(node => node.panel === p && drawn(node));
-```
+- *A node* is drawn at frame *k* if one of its `alive` spans contains *k*. A node without `alive` is drawn in every frame.
+- *A panel* is drawn while any of its nodes is.
 
-**Active primitives and their qubits.** `frames[k].primitives` are the primitives with a gate at frame *k*. The reference renderer gives each one a color from its `lane`, and draws a halo of that color over the nodes it works on at that step:
+**Active primitives and the nodes they work on.** `frames[k].primitives` are the primitives with a gate at frame *k*. The reference renderer gives each one a color from its `lane`, and draws a halo of that color over the nodes it works on at that step:
 
-- the nodes its gates of that frame touch;
-- each check it is measuring then (its stabilizers holding at *k*), with that check's data nodes.
+- the nodes its gates of that frame touch: `n` of every entry of `frames[k].ops` whose `p` is the primitive;
+- each check it is measuring then (its stabilizers holding at *k*), with the data nodes on that check's edges.
 
 Its whole graph is not included: a primitive can reset a fresh ancilla many steps before it measures anything.
-
-```js
-const working = (p, k) => {
-  const nodes = new Set(T.frames[k].ops.filter(op => op.p === p).flatMap(op => op.n));
-  const graph = T.graphs[T.primitives[p].graph];
-  for (const s of holding.filter(s => s.p === p)) {
-    nodes.add(s.c);
-    graph.edges.forEach(([d, c]) => { if (c === s.c) nodes.add(d); });
-  }
-  return nodes;
-};
-```
 
 **Gates.** The targets of a two-qubit gate come in consecutive pairs: `(n[0], n[1])`, `(n[2], n[3])`, and so on. The control comes first for controlled gates.
 - Two-qubit gates are Stim's two-qubit gates (`CX`, `CZ`, `SWAP`, `ISWAP`, `SQRT_XX`, ..., `MXX`, `MYY`, `MZZ`; see `TWO_QUBIT_GATES` in `epic/export/trace.py`).
 - Every other gate acts on each node of `n` on its own.
-- A measurement (`M`, `MX`, `MR`, ...) of a data qubit ends the stabilizers that qubit supports. The `stabilizers` spans already account for this.
+- A measurement (`M`, `MX`, `MR`, ...) of a data qubit ends the stabilizers that data qubit supports. The `stabilizers` spans already account for this.
 
-**Physical qubits.** Positions are part of the format because physical qubits are not expected to stay put. On some devices, such as trapped-ion devices, qubits are moved during the computation, and a future quantum memory may also place them under rules on their positions. The default memory gives no positions, so `track` is absent for now. A reader finds what physical qubit *q* does at frame *k* as follows (EPIC's `node_of_qubit_at` and `position_at` compute the first two):
+**Physical qubits.** Positions are part of the format because physical qubits are not expected to stay put. On some devices, such as trapped-ion devices, physical qubits are moved during the computation, and a future quantum memory may also place them under rules on their positions. The default memory gives no positions, so `track` is absent for now. A reader finds what physical qubit *q* does at frame *k* as follows (EPIC's `node_of_qubit_at` and `position_at` compute the first two):
 
 - *The node it stands for:* the `node` of the entry of `qubits[q].roles` with `first` ≤ *k* ≤ `last`. If no entry covers *k*, it stands for none. In reverse, the physical qubit standing for node *n* at frame *k* is the one with such an entry for *n*.
 - *Where it is:* the `coords` of the last entry of `qubits[q].track` with `frame` ≤ *k*. Before the first entry, it is at the first entry's `coords`. Without `track`, its position is unknown.
 - *Whether it moves:* it moves at frame *k* if an entry of `qubits[q].track` other than the first has `frame` equal to *k*.
 
-The reference renderer uses this in both views. In the code view it can label each node with its physical qubit (`q<index>`) while that qubit stands for it. In the device view it draws each physical qubit at its position (in index order without positions), with the node it stands for, gates between physical qubits, and a dashed line for each move.
+The reference renderer uses this in both views. In the code view it can label each node with its physical qubit (`q<index>`) while that physical qubit stands for it. In the device view it draws each physical qubit at its position (in index order without positions), with the node it stands for, gates between physical qubits, and a dashed line for each move.
 
 **Program map.** Draw one row per entry of `program_qubits`. Each program operation with `frames` is a box over those frames on each row in its `targets`. At frame *k*, highlight `frames[k].program_ops`. To jump from operation *i* to the animation, go to `program[i].frames[0]`.
 
@@ -142,7 +123,7 @@ A renderer is free to choose anything that isn't in the file:
 | which primitives are active, and their `lane` | the palette lanes map to (the reference renderer cycles six colors) |
 | gates, their nodes and primitive | glyphs (the reference renderer draws CX as a dot and a ring, and other gates as a labelled ring) |
 | stabilizers in effect, node and panel lifetimes | how edges are drawn (the reference renderer draws graphs with more than 150 edges lighter) |
-| which node each physical qubit stands for, and when; physical-qubit positions and moves | whether to show them, and how to scale positions (the reference renderer puts its two closest qubits 28 px apart) |
+| which node each physical qubit stands for, and when; physical-qubit positions and moves | whether to show them, and how to scale positions (the reference renderer puts the two closest physical qubits 28 px apart) |
 | frame order, `t`, `tick` | playback speed, captions |
 
 The reference renderer is `epic.export.animation` (see [experiment_export.md](experiment_export.md#renderings-epicexportanimation)). To check another renderer, compare a few frames side by side with `render_frame_svg(trace, k)` on the same `trace.json`.
