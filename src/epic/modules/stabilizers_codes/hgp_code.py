@@ -12,7 +12,7 @@ _SEED_DIRECTORY = files("epic.modules.stabilizers_codes") / "data" / "hgp"
 
 
 class HGP(CSSCode):
-    """Hypergraph product code of two classical codes [Tillich & Zemor, IEEE TIT 60, 1193 (2014)].
+    """Hypergraph product code of two classical codes [1].
 
     For seeds ``h1`` (r1 x n1) and ``h2`` (r2 x n2), the data qubits form an
     n1 x n2 sector followed by an r1 x r2 sector, and
@@ -22,6 +22,11 @@ class HGP(CSSCode):
     Nodes are placed on the grid (seed 1, seed 2), with the bits of each seed at even
     coordinates and its checks at odd ones. Two repetition codes give the layout
     of ``SurfaceCode``.
+
+    [1] J.-P. Tillich and G. Zémor, "Quantum LDPC codes with positive rate and minimum
+    distance proportional to the square root of the blocklength", IEEE Transactions on
+    Information Theory 60(2), 1193-1202 (2014), doi:10.1109/TIT.2013.2292061,
+    arXiv:0903.0566.
     """
 
     @staticmethod
