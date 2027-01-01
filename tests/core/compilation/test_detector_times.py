@@ -2,7 +2,7 @@
 """The time coordinate of the detectors, as window decoders read it."""
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 
 import pytest
@@ -10,6 +10,7 @@ import stim
 
 from epic import QECCompiler, StimLikeNoiseModel
 from examples.surface_code_memory import CONFIG, memory_program
+from tests.fixtures.hgp_cnot import HGP_CNOT_CONFIG, hgp_cnot_program
 from tests.fixtures.rsc_cnot import RSC_CNOT_CONFIG, rsc_cnot_program
 
 NOISE = StimLikeNoiseModel.from_stim_like_probabilities(
@@ -24,18 +25,25 @@ def memory():
     return QECCompiler(config).compile(memory_program(3, "Z"))
 
 
-def test_time_is_the_round_that_completes_the_detector(memory):
-    circuit = stim.Circuit(memory.to_stim_program([], NOISE))
-    coordinates = circuit.get_detector_coordinates()
-    assert all(c == [c[0], -1, c[0]] for c in coordinates.values())
-    # First round: the Z checks only. Readout: the Z checks again.
-    times = {d: c[2] for d, c in coordinates.items()}
-    assert Counter(times.values()) == {0: 4, 1: 8, 2: 8, 3: 4}
-    # A fault only flips detectors of two consecutive rounds.
+def fault_spans(circuit: stim.Circuit) -> set:
+    """First and last time of the detectors that each fault flips."""
+    times = {d: c[2] for d, c in circuit.get_detector_coordinates().items()}
+    spans = set()
     for error in circuit.detector_error_model().flattened():
         if error.type == "error":
             flipped = [times[t.val] for t in error.targets_copy() if t.is_relative_detector_id()]
-            assert max(flipped) - min(flipped) <= 1
+            spans.add((min(flipped), max(flipped)))
+    return spans
+
+
+def test_time_is_the_round_that_completes_the_detector(memory):
+    circuit = stim.Circuit(memory.to_stim_program([], NOISE))
+    coordinates = circuit.get_detector_coordinates().values()
+    assert all(c == [c[0], -1, c[0]] for c in coordinates)
+    # First round: the Z checks only. Readout: the Z checks again.
+    assert Counter(c[2] for c in coordinates) == {0: 4, 1: 8, 2: 8, 3: 4}
+    # A fault only flips detectors of two consecutive rounds.
+    assert all(last - first <= 1 for first, last in fault_spans(circuit))
 
 
 def test_only_the_coordinates_are_new(memory):
@@ -64,6 +72,33 @@ def test_patches_in_parallel_share_their_rounds():
     times = compiled.detector_times()
     init = Counter(times[d.id] for d in compiled.detectors if d.tag.startswith("init"))
     assert init == {0: 3 * 4, 1: 3 * 8, 2: 3 * 8}
+
+
+def test_cnot_between_hgp_patches_with_greedy_coloring():
+    """X and Z checks of a round share its time, even if measured at different ticks."""
+    compiled = QECCompiler(HGP_CNOT_CONFIG).compile(hgp_cnot_program())
+    times = compiled.detector_times()
+    rounds = defaultdict(set)
+    for d in compiled.detectors:
+        gadget, is_syndrome, _ = d.tag.partition("_det_")
+        if is_syndrome:
+            rounds[gadget].add(times[d.id])
+    assert rounds == {
+        "init_syndrome_control": {0, 1},
+        "init_syndrome_target": {0, 1},
+        "init_syndrome_ancilla": {0, 1},
+        "hm_1st_syndrome_MZZ": {2},
+        "hm_syndrome_MZZ": {3, 4},
+        "hm_split_syndrome_control": {5, 6},
+        "hm_1st_syndrome_MXX": {7},
+        "hm_syndrome_MXX": {8, 9},
+        "hm_split_syndrome_target": {10, 11},
+        "hm_split_syndrome_ancilla": {5, 6, 10, 11},
+    }
+    # Only the target has faults that span more than two rounds: it waits during MZZ.
+    circuit = stim.Circuit(compiled.to_stim_program([], NOISE))
+    spans = fault_spans(circuit)
+    assert {(first, last) for first, last in spans if last - first > 2} == {(1, 7), (1, 8)}
 
 
 def test_qldpc_cuts_windows_from_the_times(memory):
