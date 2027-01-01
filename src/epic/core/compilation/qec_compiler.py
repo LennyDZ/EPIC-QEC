@@ -414,6 +414,7 @@ class QECCompiler:
                             self.ctx.update_dg_port(k, new_dg_port[k])
                         ops_before = self.ctx.output_operation_count()
                         self.ctx.add_circuit_operation(instruction)
+                        self.ctx.record_rounds(ops_before, measurements)
                         if recorder is not None:
                             recorder.on_primitive(
                                 p_op,
