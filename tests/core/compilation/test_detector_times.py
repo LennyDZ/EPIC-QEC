@@ -84,21 +84,21 @@ def test_cnot_between_hgp_patches_with_greedy_coloring():
         if is_syndrome:
             rounds[gadget].add(times[d.id])
     assert rounds == {
-        "init_syndrome_control": {0, 1},
-        "init_syndrome_target": {0, 1},
-        "init_syndrome_ancilla": {0, 1},
-        "hm_1st_syndrome_MZZ": {2},
-        "hm_syndrome_MZZ": {3, 4},
-        "hm_split_syndrome_control": {5, 6},
-        "hm_1st_syndrome_MXX": {7},
-        "hm_syndrome_MXX": {8, 9},
-        "hm_split_syndrome_target": {10, 11},
-        "hm_split_syndrome_ancilla": {5, 6, 10, 11},
+        "init_syndrome_control": {0, 1, 2},
+        "init_syndrome_target": {0, 1, 2},
+        "init_syndrome_ancilla": {0, 1, 2},
+        "hm_1st_syndrome_MZZ": {3},
+        "hm_syndrome_MZZ": {4, 5, 6},
+        "hm_split_syndrome_control": {7, 8, 9},
+        "hm_1st_syndrome_MXX": {10},
+        "hm_syndrome_MXX": {11, 12, 13},
+        "hm_split_syndrome_target": {14, 15, 16},
+        "hm_split_syndrome_ancilla": {7, 8, 9, 14, 15, 16},
     }
     # Only the target has faults that span more than two rounds: it waits during MZZ.
     circuit = stim.Circuit(compiled.to_stim_program([], NOISE))
     spans = fault_spans(circuit)
-    assert {(first, last) for first, last in spans if last - first > 2} == {(1, 7), (1, 8)}
+    assert {(first, last) for first, last in spans if last - first > 2} == {(2, 10), (2, 11)}
 
 
 def test_qldpc_cuts_windows_from_the_times(memory):
