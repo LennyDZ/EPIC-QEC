@@ -1,6 +1,6 @@
 """HomologicalMeasurement must compile to the same circuit on every run (seeded search, sorted nodes)."""
 import numpy as np
-import pytest
+from qec.code_constructions import HypergraphProductCode
 
 from epic import (AllocCode, InitCode, PauliChar, PauliEigenState, PauliString, QECCompiler, ReadoutCode,
                   RotatedSurfaceCode, StimLikeNoiseModel)
@@ -19,9 +19,7 @@ HAMMING = np.array([[1, 0, 0, 1, 0, 1, 1], [0, 1, 0, 1, 1, 0, 1], [0, 0, 1, 0, 1
 
 
 def _hgp_mzz_circuit() -> str:
-    # qec 0.3.3 cannot be imported with ldpc 3.
-    qec_codes = pytest.importorskip("qec.code_constructions", exc_type=ImportError)
-    hgp = qec_codes.HypergraphProductCode(HAMMING, HAMMING)
+    hgp = HypergraphProductCode(HAMMING, HAMMING)
     xl, zl = hgp.compute_logical_basis()
     logicals = [(xl.getrow(i).toarray().ravel().astype(int).tolist(), zl.getrow(i).toarray().ravel().astype(int).tolist())
                 for i in range(xl.shape[0])]

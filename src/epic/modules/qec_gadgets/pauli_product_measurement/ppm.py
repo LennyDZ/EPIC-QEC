@@ -14,11 +14,15 @@ class PPM(LogicGadget):
 
     @staticmethod
     def _solve_linear_system_gf2(matrix: np.ndarray, rhs: np.ndarray) -> np.ndarray:
-        augmented = np.column_stack((matrix % 2, rhs % 2)).astype(np.uint8)
-        rref, _, _, pivot_cols = m2a.row_echelon(augmented, full=True)
+        augmented = np.column_stack((matrix % 2, rhs.reshape(-1, 1) % 2)).astype(
+            np.int8
+        )
+        rref, rank, _, _ = m2a.reduced_row_echelon(augmented)
+        _, _, _, pivot_cols = m2a.row_echelon(augmented)
         num_vars = matrix.shape[1]
+        pivot_cols = np.asarray(pivot_cols[:rank], dtype=int)
 
-        if num_vars in pivot_cols:
+        if np.any(pivot_cols == num_vars):
             raise ValueError("No GF(2) solution exists for the ancilla correction.")
 
         solution = np.zeros(num_vars, dtype=np.int8)

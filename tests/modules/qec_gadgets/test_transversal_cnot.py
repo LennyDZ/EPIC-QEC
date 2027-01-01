@@ -4,8 +4,8 @@ import numpy as np
 import pytest
 import stim
 
-from epic import (AllocCode, HomologicalMeasurement, InitCode, PauliChar, PauliEigenState, PauliString, QECCompiler,
-                  ReadoutCode, RotatedSurfaceCode, StimLikeNoiseModel)
+from epic import (AllocCode, InitCode, PauliChar, PauliEigenState, PauliString, QECCompiler, ReadoutCode,
+                  RotatedSurfaceCode, RSCSurgery, StimLikeNoiseModel)
 from epic.modules.qec_gadgets.transversal_gates import TransversalCNOT
 from epic.modules.stabilizers_codes.css_code import CSSCode
 
@@ -25,6 +25,10 @@ CNOT = TransversalCNOT(targets=["c", "t"], tag="cnot")
 
 def steane(name, logical=L_STEANE):
     return CSSCode.from_css_pcm(code_name=name, hx=H_STEANE, hz=H_STEANE, logical_qubits=[(logical, logical)])
+
+
+def surface(name, position=(0, 0)):
+    return RotatedSurfaceCode.from_distance(distance=3, code_name=name, system_coordinate=position)
 
 
 def compile_cnot(states, basis, gadgets=(CNOT,), control=None, target=None):
@@ -50,7 +54,7 @@ def is_plus_one(compiled, *tags):
     return not parity.any()
 
 
-C, T, M = "readout_ro_c_lq_0", "readout_ro_t_lq_0", "hm_PP_m"
+C, T, M = "readout_ro_c_lq_0", "readout_ro_t_lq_0", "rsc_surgery_m"
 
 
 @pytest.mark.parametrize("states, basis, plus_one", [
@@ -73,13 +77,14 @@ def test_logical_action(states, basis, plus_one):
 def test_frame_corrections_follow_the_gate(pauli, state, basis, tags, measured):
     """A ZZ or XX measurement makes a Bell pair up to corrections, which the CNOT splits again."""
     product = PauliString(string=(PauliChar[pauli], PauliChar[pauli]))
-    measurement = HomologicalMeasurement(targets=measured, tag="m", product_to_measure=product)
-    assert is_plus_one(compile_cnot(state, basis, [measurement, CNOT]), *tags)
+    measurement = RSCSurgery(targets=measured, tag="m", product_to_measure=product)
+    target = surface("t", position=(0, 1) if pauli == "Z" else (1, 0))  # next to c, on the side of the merge
+    compiled = compile_cnot(state, basis, [measurement, CNOT], control=surface("c"), target=target)
+    assert is_plus_one(compiled, *tags)
 
 
 def test_distance_and_detectors():
-    surface = [RotatedSurfaceCode.from_distance(distance=3, code_name=name) for name in "ct"]
-    compiled = compile_cnot("ZZ", "Z", control=surface[0], target=surface[1])
+    compiled = compile_cnot("ZZ", "Z", control=surface("c"), target=surface("t"))
     # one detector per check across the gate
     assert sum(d.tag.startswith("det_from_custom_map") for d in compiled.detectors) == 16
     noise = StimLikeNoiseModel.from_stim_like_probabilities(after_clifford_depolarization=1e-3)
@@ -87,7 +92,7 @@ def test_distance_and_detectors():
     assert len(circuit.shortest_graphlike_error(ignore_ungraphlike_errors=True)) == 3
 
 
-@pytest.mark.parametrize("target", [steane("t", L_OTHER), RotatedSurfaceCode.from_distance(distance=3, code_name="t")])
+@pytest.mark.parametrize("target", [steane("t", L_OTHER), surface("t")])
 def test_refuses_different_codes(target):
     with pytest.raises(ValueError, match="TransversalCNOT needs"):
         compile_cnot("ZZ", "Z", target=target)
