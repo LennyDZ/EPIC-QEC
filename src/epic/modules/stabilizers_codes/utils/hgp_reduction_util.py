@@ -4,7 +4,7 @@ from typing import Tuple
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
-from .hgp_canonical_basis_util import HGP
+from .hgp_canonical_basis_util import HGP as hypergraph_product
 
 
 def _color_checks(h: np.ndarray) -> np.ndarray:
@@ -17,8 +17,10 @@ def _color_checks(h: np.ndarray) -> np.ndarray:
     return np.array(colors)
 
 
-def _planned_removals(h1: np.ndarray, h2: np.ndarray) -> list[Tuple[int, int, bool]]:
-    """Qubits (i, j) of the second sector to remove first, and whether to merge X checks.
+def _planned_removals(h1: np.ndarray, h2: np.ndarray) -> list[Tuple[int, int, int]]:
+    """Qubits (i, j) of the second sector to remove first.
+
+    Each one comes with the side of the checks to merge: 0 for X, 1 for Z.
 
     The qubits are grouped by the colours of i and j. The X checks of one colour of i,
     or the Z checks of one colour of j, can be merged for one group only: then each
@@ -32,7 +34,7 @@ def _planned_removals(h1: np.ndarray, h2: np.ndarray) -> list[Tuple[int, int, bo
         weights[i, i, j] = weights[n1 + j, i, j] = sizes[i, j]
     weights = weights.reshape(n1 + n2, n1 * n2)
     return [
-        (i, j, merger < n1)
+        (i, j, 0 if merger < n1 else 1)
         for merger, group in zip(*linear_sum_assignment(weights, maximize=True))
         if weights[merger, group] > 0
         for i in np.flatnonzero(colors_1 == group // n2)
@@ -97,8 +99,8 @@ def reduce_hgp(
         Index in the full code of each qubit, and of each check (X checks, then Z). A
         merged check has the index of one of the checks it comes from.
     """
-    hx, hz = (h.astype(np.uint8) for h in HGP(h1, h2))
-    full_weight = int(max(hx.sum(axis=1).max(), hz.sum(axis=1).max()))
+    checks = [h.astype(np.uint8) for h in hypergraph_product(h1, h2)]  # X, then Z
+    full_weight = int(max(h.sum(axis=1).max() for h in checks))
     if max_check_weight is None:
         max_check_weight = 2 * (full_weight - 1)
     if max_check_weight < full_weight:
@@ -107,34 +109,24 @@ def reduce_hgp(
             f"above max_check_weight={max_check_weight}."
         )
 
-    r1, r2 = len(h1), len(h2)
-    first = h1.shape[1] * h2.shape[1]
-    left = dict.fromkeys(np.ndindex(r1, r2))
+    first_sector = h1.shape[1] * h2.shape[1]
+    kept = np.ones(checks[0].shape[1], dtype=bool)
 
-    def remove(i: int, j: int, options: Tuple[bool, ...]) -> None:
-        nonlocal hx, hz
-        qubit = first + i * r2 + j
-        merged = {x: _merge_checks(hx if x else hz, qubit) for x in options}
-        merge_x = min(options, key=lambda x: merged[x][1])
-        new_checks, weight = merged[merge_x]
-        if weight > max_check_weight:
-            return
-        if merge_x:
-            hx, hz = new_checks, hz.copy()
-            hz[:, qubit] = 0
-        else:
-            hx, hz = hx.copy(), new_checks
-            hx[:, qubit] = 0
-        del left[i, j]
+    def remove(qubit: int, sides: Tuple[int, ...]) -> None:
+        """Remove a qubit by merging its checks on the best side, if they stay light."""
+        options = {side: _merge_checks(checks[side], qubit) for side in sides}
+        side = min(options, key=lambda s: options[s][1])
+        merged, weight = options[side]
+        if weight <= max_check_weight:
+            checks[side] = merged
+            checks[1 - side][:, qubit] = 0
+            kept[qubit] = False
 
-    for i, j, merge_x in _planned_removals(h1, h2):
-        remove(int(i), int(j), (merge_x,))
-    for i, j in list(left):
-        remove(i, j, (True, False))
+    for i, j, side in _planned_removals(h1, h2):
+        remove(first_sector + i * len(h2) + j, (side,))
+    for qubit in np.flatnonzero(kept[first_sector:]) + first_sector:
+        remove(qubit, (0, 1))
 
-    qubits = np.array(
-        [*range(first), *(first + i * r2 + j for i, j in left)], dtype=int
-    )
-    checks = np.flatnonzero(np.vstack([hx, hz]).any(axis=1))
-    hx, hz = (h[h.any(axis=1)][:, qubits] for h in (hx, hz))
-    return hx, hz, qubits, checks
+    used = [h.any(axis=1) for h in checks]
+    hx, hz = (h[rows][:, kept] for h, rows in zip(checks, used))
+    return hx, hz, np.flatnonzero(kept), np.flatnonzero(np.concatenate(used))

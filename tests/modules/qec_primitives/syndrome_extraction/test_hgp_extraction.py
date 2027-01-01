@@ -7,6 +7,7 @@ import stim
 from epic import (
     HGP,
     AllocCode,
+    HGPExtraction,
     HomologicalMeasurement,
     InitCode,
     PauliChar,
@@ -17,7 +18,6 @@ from epic import (
     RotatedSurfaceCode,
     StimLikeNoiseModel,
 )
-from epic.modules.qec_primitives import HGPExtraction
 
 P = 1e-3
 NOISE = StimLikeNoiseModel.from_stim_like_probabilities(

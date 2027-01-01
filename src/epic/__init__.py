@@ -48,6 +48,7 @@ from .core.qec_object import (
 from .modules import (
     CSSCode,
     HGP,
+    HGPExtraction,
     HomologicalMeasurement,
     InitCode,
     NaiveLogicalMeasurement,
@@ -80,6 +81,7 @@ __all__ = [
     "FreeCode",
     "GraphAlgorithm",
     "HGP",
+    "HGPExtraction",
     "HomologicalMeasurement",
     "InitCode",
     "LogicGadget",

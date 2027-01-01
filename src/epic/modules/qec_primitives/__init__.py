@@ -9,10 +9,10 @@ from .syndrome_extraction import (
 )
 
 __all__ = [
+    "HGPExtraction",
     "NaiveReadout",
     "RSCSyndromeExtraction",
     "SimpleGateApplication",
-    "HGPExtraction",
     "SimpleSyndromeExtraction",
     "ZXColoringExtraction",
     "apply_gates",

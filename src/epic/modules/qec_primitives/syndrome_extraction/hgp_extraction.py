@@ -97,19 +97,25 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
         }
         return colors, 1 + max(colors.values())
 
-    @classmethod
-    def _cardinal_layers(cls, edges: List[TannerEdge]) -> List[List[TannerEdge]] | None:
-        """Layers of the balanced cardinal circuit, or None if this is not a full HGP."""
+    @staticmethod
+    def _seed_edges(
+        edges: List[TannerEdge],
+    ) -> Dict[TannerEdge, Tuple[int, _SeedEdge]] | None:
+        """The seed (0 or 1) and the seed edge behind each edge of a full HGP code.
+
+        Returns None if the graph is not a full hypergraph product.
+        """
         nodes = {n for e in edges for n in (e.check_node, e.variable_node)}
-        if len({n.coordinates and n.coordinates[2:] for n in nodes}) != 1 or any(
-            n.coordinates is None or len(n.coordinates) < 2 for n in nodes
+        places = {n.coordinates for n in nodes}
+        if (
+            any(place is None or len(place) < 2 for place in places)
+            or len(places) != len(nodes)
+            or len({place[2:] for place in places}) != 1
         ):
             return None
 
-        # Each edge must be an edge of one seed times a node of the other one. It goes
-        # from a check to a bit of that seed; for the second sector, the qubit has the
-        # place of a check.
-        seed_edges: Tuple[Set[_SeedEdge], Set[_SeedEdge]] = (set(), set())
+        # Each edge must be an edge of one seed times a node of the other one. In the
+        # second sector, the qubit has the place of a check of the seed.
         origin: Dict[TannerEdge, Tuple[int, _SeedEdge]] = {}
         for edge in edges:
             check, qubit = edge.check_node.coordinates, edge.variable_node.coordinates
@@ -117,27 +123,41 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
             if len(moved) != 1:
                 return None
             axis = moved[0]
-            is_x = edge.pauli_checked == PauliChar.X
             pair = (check[axis], qubit[axis])
-            seed_edge = pair if is_x == (axis == 0) else pair[::-1]
-            seed_edges[axis].add(seed_edge)
-            origin[edge] = (axis, seed_edge)
-        sides = [({c for c, _ in s}, {b for _, b in s}) for s in seed_edges]
-        sizes = [len(checks | bits) for checks, bits in sides]
+            first_sector = (edge.pauli_checked == PauliChar.X) == (axis == 0)
+            origin[edge] = (axis, pair if first_sector else pair[::-1])
+
+        # None of these products may be missing.
+        seeds = [{s for a, s in origin.values() if a == axis} for axis in (0, 1)]
+        sizes = []
+        for seed in seeds:
+            checks, bits = {c for c, _ in seed}, {b for _, b in seed}
+            if not seed or checks & bits:
+                return None
+            sizes.append(len(checks) + len(bits))
         if (
-            any(not s or checks & bits for s, (checks, bits) in zip(seed_edges, sides))
-            or len({n.coordinates for n in nodes}) != len(nodes)
-            or len(nodes) != sizes[0] * sizes[1]
-            or len(edges)
-            != len(seed_edges[0]) * sizes[1] + len(seed_edges[1]) * sizes[0]
+            len(nodes) != sizes[0] * sizes[1]
+            or len(edges) != len(seeds[0]) * sizes[1] + len(seeds[1]) * sizes[0]
         ):
             return None
+        return origin
 
-        # The colours of each seed are split in two halves. The X checks do the first
-        # half of seed 1, then seed 2, then the second half of seed 1. The Z checks
-        # swap the halves. Any X and Z checks that share two qubits then act on both of
-        # them in the same order, so both are measured correctly.
-        colorings = [cls._color_seed(s) for s in seed_edges]
+    @classmethod
+    def _cardinal_layers(cls, edges: List[TannerEdge]) -> List[List[TannerEdge]] | None:
+        """Layers of the balanced cardinal circuit, or None if this is not a full HGP.
+
+        The colours of each seed are split in two halves. The X checks do the first half
+        of seed 1, then seed 2, then the second half of seed 1. The Z checks swap the
+        halves. Any X and Z checks that share two qubits then act on both of them in the
+        same order, so both are measured correctly.
+        """
+        origin = cls._seed_edges(edges)
+        if origin is None:
+            return None
+        colorings = [
+            cls._color_seed({s for a, s in origin.values() if a == axis})
+            for axis in (0, 1)
+        ]
         half = [(degree + 1) // 2 for _, degree in colorings]
         start = ((0, half[0] + 2 * half[1]), (half[0], half[0] + half[1]))
         layers: List[List[TannerEdge]] = [[] for _ in range(2 * sum(half))]
@@ -166,67 +186,60 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
         All the X checks on a qubit act before the Z checks on it, so that both are
         measured correctly.
         """
-        lines: Dict[TannerNode, Dict[object, List[TannerEdge]]] = defaultdict(dict)
-        checks_left: Dict[TannerNode, int] = defaultdict(int)
-        x_left: Dict[TannerNode, int] = defaultdict(int)
-        qubits_left: Dict[TannerNode, int] = defaultdict(int)
+        line = {edge: cls._line(edge) for edge in edges}
+        # The edges still to be done, by check and by qubit.
+        todo: Dict[TannerNode, List[TannerEdge]] = defaultdict(list)
+        waiting: Dict[TannerNode, List[TannerEdge]] = defaultdict(list)
         for edge in edges:
-            lines[edge.check_node].setdefault(cls._line(edge), []).append(edge)
-            qubits_left[edge.check_node] += 1
-            checks_left[edge.variable_node] += 1
-            x_left[edge.variable_node] += edge.pauli_checked == PauliChar.X
+            todo[edge.check_node].append(edge)
+            waiting[edge.variable_node].append(edge)
+
+        def is_ready(edge: TannerEdge) -> bool:
+            return edge.pauli_checked == PauliChar.X or all(
+                other.pauli_checked == PauliChar.Z
+                for other in waiting[edge.variable_node]
+            )
 
         current: Dict[TannerNode, object] = {}
         layers: List[List[TannerEdge]] = []
-        while lines:
+        while todo:
             layer: List[TannerEdge] = []
             busy: Set[TannerNode] = set()
             # The checks with the most work left choose first.
-            for check in sorted(lines, key=lambda c: (-qubits_left[c], index[c])):
-                options = lines[check]
-                if current.get(check) in options:
-                    options = {current[check]: options[current[check]]}
+            for check in sorted(todo, key=lambda c: (-len(todo[c]), index[c])):
+                unfinished = [e for e in todo[check] if line[e] == current.get(check)]
                 candidates = [
-                    (-checks_left[edge.variable_node], index[edge.variable_node], edge)
-                    for line in options.values()
-                    for edge in line
-                    if edge.variable_node not in busy
-                    and (
-                        edge.pauli_checked == PauliChar.X
-                        or x_left[edge.variable_node] == 0
-                    )
+                    e
+                    for e in unfinished or todo[check]
+                    if e.variable_node not in busy and is_ready(e)
                 ]
-                if candidates:
-                    edge = min(candidates, key=lambda c: c[:2])[2]
-                    layer.append(edge)
-                    busy.add(edge.variable_node)
-            for edge in layer:
-                check, line = edge.check_node, cls._line(edge)
-                current[check] = line
-                lines[check][line].remove(edge)
-                if not lines[check][line]:
-                    del lines[check][line]
-                if not lines[check]:
-                    del lines[check]
-                qubits_left[check] -= 1
-                checks_left[edge.variable_node] -= 1
-                x_left[edge.variable_node] -= edge.pauli_checked == PauliChar.X
+                if not candidates:
+                    continue
+                edge = min(
+                    candidates,
+                    key=lambda e: (
+                        -len(waiting[e.variable_node]),
+                        index[e.variable_node],
+                    ),
+                )
+                layer.append(edge)
+                busy.add(edge.variable_node)
+                current[check] = line[edge]
+                waiting[edge.variable_node].remove(edge)
+                todo[check].remove(edge)
+                if not todo[check]:
+                    del todo[check]
             layers.append(layer)
         return layers
 
-    def compile(
-        self,
-        instruction: ExtractSyndrome,
-        record: MeasurementRecordView,
-        det_graph_port: DetectorGraphPort,
-        parent_gadget_id: UUID,
-    ) -> Tuple[QuantumProgram, List[Measurement], List[Detector], DetectorGraphPort]:
-        target = instruction.target
+    @staticmethod
+    def _validate(instruction: ExtractSyndrome) -> None:
         if instruction.ancilla_reset_state != PauliEigenState.Z_plus:
             raise ValueError(
                 "HGPExtraction resets its ancillas in Z_plus, not in "
                 f"{instruction.ancilla_reset_state}."
             )
+        target = instruction.target
         missing = target.check_nodes - instruction.physical_ancilla_qubits.keys()
         if missing:
             raise ValueError(
@@ -240,6 +253,15 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
                     f"HGPExtraction needs a CSS Tanner graph, but {edge} is not X or Z."
                 )
 
+    def compile(
+        self,
+        instruction: ExtractSyndrome,
+        record: MeasurementRecordView,
+        det_graph_port: DetectorGraphPort,
+        parent_gadget_id: UUID,
+    ) -> Tuple[QuantumProgram, List[Measurement], List[Detector], DetectorGraphPort]:
+        self._validate(instruction)
+        target = instruction.target
         node_to_qubit: Dict[TannerNode, PhysicalQubit] = {
             **{c: instruction.physical_ancilla_qubits[c] for c in target.check_nodes},
             **instruction.physical_data_qubits,
@@ -247,6 +269,7 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
         index = {node: qubit.integer_index for node, qubit in node_to_qubit.items()}
         # Tanner graphs are sets, with an order that changes from run to run.
         checks = sorted(target.check_nodes, key=index.__getitem__)
+        x_checks = [c for c in checks if c.check_type == PauliChar.X]
         edges = sorted(
             target.edges, key=lambda e: (index[e.check_node], index[e.variable_node])
         )
@@ -259,34 +282,28 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
             name="tick", length=0, targets=list(node_to_qubit.values())
         )
 
-        def gates(name: str, targets: Iterable[List[TannerNode]]) -> None:
-            program.add_operations(
-                QProgOperation(
-                    name=name, length=1, targets=[node_to_qubit[n] for n in nodes]
-                )
-                for nodes in targets
+        def add(name: str, *nodes: TannerNode, **options: UUID) -> None:
+            targets = [node_to_qubit[node] for node in nodes]
+            program.add_operation(
+                QProgOperation(name=name, length=1, targets=targets, **options)
             )
 
-        x_checks = [[c] for c in checks if c.check_type == PauliChar.X]
         measurements: Dict[TannerNode, List[Measurement]] = {c: [] for c in checks}
-        gates("RZ", [[c] for c in checks])
+        for check in checks:
+            add("RZ", check)
         for r in range(instruction.rounds):
-            gates("H", x_checks)
+            for check in x_checks:
+                add("H", check)
             program.add_operation(tick)
             for layer in layers:
-                gates(
-                    "CX",
-                    [
-                        (
-                            [e.check_node, e.variable_node]
-                            if e.pauli_checked == PauliChar.X
-                            else [e.variable_node, e.check_node]
-                        )
-                        for e in layer
-                    ],
-                )
+                for edge in layer:
+                    if edge.pauli_checked == PauliChar.X:
+                        add("CX", edge.check_node, edge.variable_node)
+                    else:
+                        add("CX", edge.variable_node, edge.check_node)
                 program.add_operation(tick)
-            gates("H", x_checks)
+            for check in x_checks:
+                add("H", check)
             program.add_operation(tick)
             for check in checks:
                 measurement = Measurement(
@@ -296,14 +313,7 @@ class HGPExtraction(PrimitiveImplementation[ExtractSyndrome]):
                     tag=f"{instruction.tag}_synd_{check.tag}_r{r}",
                 )
                 measurements[check].append(measurement)
-                program.add_operation(
-                    QProgOperation(
-                        name="MRZ",
-                        length=1,
-                        targets=[node_to_qubit[check]],
-                        measurement_id=measurement.id,
-                    )
-                )
+                add("MRZ", check, measurement_id=measurement.id)
 
         detectors: List[Detector] = []
         for check in checks:

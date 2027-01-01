@@ -24,11 +24,11 @@ class HGP(CSSCode):
     coordinates and its checks at odd ones. Two repetition codes give the layout
     of ``SurfaceCode``.
 
-    With ``reduced=True``, qubits of the r1 x r2 sector are removed by merging checks [2].
-    This keeps k, d and the logical operators, but the checks get heavier: the [[58,16,3]]
-    code becomes [[49,16,3]] with checks of weight 12 instead of 7, and the surface code
-    becomes the rotated one. The order of the CNOTs then matters: use ``HGPExtraction``
-    to keep the distance in the syndrome extraction circuit.
+    With ``reduced=True``, qubits of the r1 x r2 sector are removed by merging checks
+    [2]. This keeps k, d and the logical operators, but the checks get heavier: the
+    [[58,16,3]] code becomes [[49,16,3]] with checks of weight 12 instead of 7, and the
+    surface code becomes the rotated one. The order of the CNOTs then matters: use
+    ``HGPExtraction`` to keep the distance in the syndrome extraction circuit.
 
     [1] J.-P. Tillich and G. Zémor, "Quantum LDPC codes with positive rate and minimum
     distance proportional to the square root of the blocklength", IEEE Transactions on
