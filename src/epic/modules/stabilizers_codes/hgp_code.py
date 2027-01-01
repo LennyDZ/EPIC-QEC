@@ -48,33 +48,6 @@ class HGP(CSSCode):
         return seed.astype(int)
 
     @staticmethod
-    def _seed_dimension_and_distance(seed: np.ndarray) -> Tuple[int, int | None]:
-        """Dimension and exact distance of ``ker(seed)`` (None if it is trivial)."""
-        seed = seed.astype(np.uint8)
-        dimension = seed.shape[1] - mod2.rank(seed)
-        if dimension == 0:
-            return 0, None
-        return dimension, int(mod2.compute_exact_code_distance(seed))
-
-    @staticmethod
-    def _exact_distance(h1: np.ndarray, h2: np.ndarray) -> int:
-        """Exact distance of the product.
-
-        A sector contributes only if both of its classical codes are non-trivial:
-        the first one gives logicals of weight d(h1) (Z) and d(h2) (X), the second
-        one d(h2^T) (Z) and d(h1^T) (X).
-        """
-        distances: List[int] = []
-        for a, b in ((h1, h2), (h1.T, h2.T)):
-            k_a, d_a = HGP._seed_dimension_and_distance(a)
-            k_b, d_b = HGP._seed_dimension_and_distance(b)
-            if k_a > 0 and k_b > 0:
-                distances += [d_a, d_b]
-        if not distances:
-            raise ValueError("The product of these seeds encodes no logical qubit.")
-        return min(distances)
-
-    @staticmethod
     def _build_coordinates(
         h1: np.ndarray, h2: np.ndarray, system_coordinate: Tuple[int, int]
     ) -> Tuple[Dict[int, Tuple[int, ...]], Dict[int, Tuple[int, ...]]]:
@@ -102,6 +75,7 @@ class HGP(CSSCode):
         h2: np.ndarray | None = None,
         code_name: str = "hgp",
         system_coordinate: Tuple[int, int] = (0, 0),
+        distance: int | None = None,
         reduced: bool = False,
         max_check_weight: int | None = None,
     ) -> "HGP":
@@ -115,12 +89,14 @@ class HGP(CSSCode):
         ----------
         h1, h2 : np.ndarray
             Binary parity-check matrices of the seeds. ``h2`` defaults to ``h1``.
-            The code distance is computed by enumerating the 2^k codewords of each
-            seed and of its transpose, so it is slow for seeds of large dimension.
         code_name : str, optional
             Human-readable name for the code.
         system_coordinate : Tuple[int, int], optional
             Position of the patch, appended to the coordinates of all its nodes.
+        distance : int, optional
+            Distance of the code, if you know it (``reduced`` does not change it). It is
+            never computed: by default, ``code.d`` is the weight of the lightest logical
+            operator of the basis, which is only an upper bound.
         reduced : bool, optional
             Remove as many qubits as possible (see the class docstring). Both seeds
             must have full rank.
@@ -134,7 +110,9 @@ class HGP(CSSCode):
         if max_check_weight is not None and not reduced:
             raise ValueError("max_check_weight only applies to reduced=True.")
 
-        distance = cls._exact_distance(h1, h2)
+        basis = get_canonical_basis(h1, h2)
+        if not basis:
+            raise ValueError("The product of these seeds encodes no logical qubit.")
         var_coordinate, check_coordinate = cls._build_coordinates(
             h1, h2, system_coordinate
         )
@@ -149,7 +127,7 @@ class HGP(CSSCode):
             qubits = np.arange(hx.shape[1])
         logical_qubits = [
             (x[qubits].astype(int).tolist(), z[qubits].astype(int).tolist())
-            for x, z in get_canonical_basis(h1, h2).values()
+            for x, z in basis.values()
         ]
 
         code = cls.from_css_pcm(
@@ -160,9 +138,13 @@ class HGP(CSSCode):
             var_coordinate=var_coordinate,
             check_coordinate=check_coordinate,
         )
-        # from_css_pcm takes the lightest given logical operator, which is only an
-        # upper bound on the distance.
-        code.d = distance
+        if distance is not None:
+            if not 0 < distance <= code.d:
+                raise ValueError(
+                    f"distance must be between 1 and {code.d}, the weight of the "
+                    f"lightest logical operator, but it is {distance}."
+                )
+            code.d = distance
         return code
 
     @staticmethod
@@ -217,6 +199,7 @@ class HGP(CSSCode):
             h2,
             code_name=code_name,
             system_coordinate=system_coordinate,
+            distance=d,
             reduced=reduced,
             max_check_weight=max_check_weight,
         )

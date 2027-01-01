@@ -109,7 +109,7 @@ def test_published_seeds_are_unchanged():
     [
         (RING, RING, (18, 2, 3)),  # toric code: logical qubits in both sectors
         (HAMMING.T, RING[:2].T, (27, 4, 3)),  # only in the second sector
-        # h1^T has distance 1, but its sector is empty because h2 has full rank.
+        # h1^T is not trivial, but its sector is empty because h2 has full rank.
         (np.vstack([HAMMING, np.zeros(7, dtype=int)]), HAMMING, (61, 16, 3)),
     ],
 )
@@ -137,6 +137,15 @@ def test_reduced_code(parameters, max_check_weight, n, weight):
     nodes = code.tanner_graph.variable_nodes | code.tanner_graph.check_nodes
     assert len({node.coordinates for node in nodes}) == len(nodes)
     _assert_valid(code)
+
+
+def test_distance_is_given_and_not_computed():
+    # No logical operator of the basis has the minimum weight for this code.
+    seeds = HGP.load_seeds(625, 25, 8)
+    assert HGP.from_seeds(*seeds).d == 10
+    assert HGP.from_seeds(*seeds, distance=8).d == 8
+    with pytest.raises(ValueError, match="between 1 and 10"):
+        HGP.from_seeds(*seeds, distance=11)
 
 
 def test_logical_basis_on_random_seeds():
