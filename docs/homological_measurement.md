@@ -114,7 +114,12 @@ So $y_J = \sum_{j \in J} y_j$ solves (2) for the product $\bar X_J = \prod_{j \i
 
 **On the graph.** When all rows of $\delta_1$ have weight 2, ancilla qubits are edges between two checks. Then (3) asks for edges that touch the checks of the right side an odd number of times, and the others an even number of times. In the surface code examples the right side has two checks, and $y_j$ is a route between them.
 
-**Solving it.** `PPM._find_correction` works in two stages. A row of $\delta_1^\top$ with a single unknown fixes that unknown, so these rows are peeled off first. Gaussian elimination solves what is left.
+**Solving it.** All the operators share the matrix $\delta_1^\top$, and only the right side of (3) changes. `PPM._find_corrections` puts the right sides in the columns of one matrix and solves for all the $y_j$ together, in two steps:
+
+1. **Peeling.** A row of $\delta_1^\top$ with a single unknown fixes this unknown, which can then leave other rows with a single one. This takes linear time.
+2. **Gaussian elimination**, once, for the rows and unknowns that are left.
+
+The reference check is picked once, so all the operators use the same one. With two different references, $e_0$ would not cancel and the product would get a wrong correction.
 
 ## 4. What the ancilla outcomes say
 

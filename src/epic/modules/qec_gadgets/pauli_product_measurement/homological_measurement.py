@@ -658,11 +658,13 @@ class HomologicalMeasurement(PPM):
 
         # The logical operators of the other type each need their own correction. This
         # includes logical qubits that are not measured: they can cross the product too.
-        lop_updates = {}
-        for lq in {q.id: q for code in codes for q in code.logical_qubits}.values():
-            lop = lq.logical_z if ptype == PauliChar.X else lq.logical_x
-            correction = self._find_correction(cone_system, ancilla_system, lop)
-            lop_updates[lop.id] = LogicalOperatorUpdate(
+        dual_lops = [
+            lq.logical_z if ptype == PauliChar.X else lq.logical_x
+            for lq in {q.id: q for code in codes for q in code.logical_qubits}.values()
+        ]
+        corrections = self._find_corrections(cone_system, ancilla_system, dual_lops)
+        lop_updates = {
+            lop.id: LogicalOperatorUpdate(
                 new_correction={
                     Measurement(
                         n.id,
@@ -672,6 +674,8 @@ class HomologicalMeasurement(PPM):
                     for n in correction
                 },
             )
+            for lop, correction in zip(dual_lops, corrections)
+        }
 
         return (
             lop_updates,
