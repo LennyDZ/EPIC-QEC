@@ -176,9 +176,11 @@ class HomologicalMeasurement(PPM):
         """
         if rng is None:
             rng = np.random.default_rng(0)
-        # The rows of V span v^T*f_0 | v in ker(H_d^T): the cycles of the ancilla that
-        # are already products of checks of the codes (V = 0 if their checks are
-        # independent), so delta0 does not need them.
+        # V of Algorithm 2: its rows span {v^T f0 | v in ker(H_d^T)}. Such a v is a set of
+        # dual checks that multiply to the identity on the codes. In the merged code they
+        # multiply to the ancilla cycle v^T f0, so this cycle is a stabilizer whatever
+        # delta0 is, and delta0 only has to add the cycles that are not in V.
+        # V = 0 if the checks are independent.
         v_in_ker = m2a.nullspace(H_d.T).toarray()  # type: ignore
         mV, pivot_cols = (v_in_ker @ f0 % 2).astype(np.uint8), []
         if len(mV) > 0:  # ldpc 2 does not take a matrix without rows
@@ -340,11 +342,12 @@ class HomologicalMeasurement(PPM):
         n = len(base_system.variable_nodes)  # type: ignore
 
         # Build f1, f0* and delta1* by removing columns and rows according to eq.49
+        # Support of the product: a qubit shared by two of the operators cancels out.
         idx_in_supp = set()
         for lop in logical_operators:
             for tn in lop.target_nodes:
                 if tn in indexed_var_nodes:
-                    idx_in_supp.add(indexed_var_nodes[tn])
+                    idx_in_supp ^= {indexed_var_nodes[tn]}
 
         eq49_matrix = np.block([[h_d, np.eye(nz)], [np.eye(n), np.zeros((n, nz))]])
 
@@ -656,9 +659,14 @@ class HomologicalMeasurement(PPM):
             )
         ]
 
-        correction = self._find_correction(
-            cone_system, ancilla_system, anticommuting_lop
-        )
+        if len(anticommuting_lop) == 1:
+            # The measurement destroys the only target that anticommutes with it, so
+            # there is nothing to correct (and no correction exists).
+            correction = set()
+        else:
+            correction = self._find_correction(
+                cone_system, ancilla_system, anticommuting_lop
+            )
 
         lop_update = LogicalOperatorUpdate(
             new_correction={

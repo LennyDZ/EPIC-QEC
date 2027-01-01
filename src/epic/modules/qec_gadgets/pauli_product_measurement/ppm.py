@@ -107,7 +107,8 @@ class PPM(LogicGadget):
 
         def _col_neighbors(col_index: int) -> Set[int]:
             if is_sparse_matrix:
-                return set(h_ancilla.getcol(col_index).indices.tolist())  # type: ignore[attr-defined]
+                # not .indices: for a CSR matrix these are column indices
+                return set(h_ancilla.getcol(col_index).nonzero()[0].tolist())  # type: ignore[attr-defined]
             col = np.asarray(h_ancilla[:, col_index]).ravel()
             return set(np.flatnonzero(col == 1).tolist())
 
