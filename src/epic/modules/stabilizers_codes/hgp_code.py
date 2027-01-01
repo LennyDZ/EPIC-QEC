@@ -2,7 +2,6 @@ from importlib.resources import files
 from typing import Dict, List, Tuple
 
 import numpy as np
-from ldpc import mod2
 
 from .css_code import CSSCode
 from .utils.hgp_canonical_basis_util import HGP as hypergraph_product
@@ -39,33 +38,6 @@ class HGP(CSSCode):
         return seed.astype(int)
 
     @staticmethod
-    def _seed_dimension_and_distance(seed: np.ndarray) -> Tuple[int, int | None]:
-        """Dimension and exact distance of ``ker(seed)`` (None if it is trivial)."""
-        seed = seed.astype(np.uint8)
-        dimension = seed.shape[1] - mod2.rank(seed)
-        if dimension == 0:
-            return 0, None
-        return dimension, int(mod2.compute_exact_code_distance(seed))
-
-    @staticmethod
-    def _exact_distance(h1: np.ndarray, h2: np.ndarray) -> int:
-        """Exact distance of the product.
-
-        A sector contributes only if both of its classical codes are non-trivial:
-        the first one gives logicals of weight d(h1) (Z) and d(h2) (X), the second
-        one d(h2^T) (Z) and d(h1^T) (X).
-        """
-        distances: List[int] = []
-        for a, b in ((h1, h2), (h1.T, h2.T)):
-            k_a, d_a = HGP._seed_dimension_and_distance(a)
-            k_b, d_b = HGP._seed_dimension_and_distance(b)
-            if k_a > 0 and k_b > 0:
-                distances += [d_a, d_b]
-        if not distances:
-            raise ValueError("The product of these seeds encodes no logical qubit.")
-        return min(distances)
-
-    @staticmethod
     def _build_coordinates(
         h1: np.ndarray, h2: np.ndarray, system_coordinate: Tuple[int, int]
     ) -> Tuple[Dict[int, Tuple[int, ...]], Dict[int, Tuple[int, ...]]]:
@@ -93,6 +65,7 @@ class HGP(CSSCode):
         h2: np.ndarray | None = None,
         code_name: str = "hgp",
         system_coordinate: Tuple[int, int] = (0, 0),
+        distance: int | None = None,
     ) -> "HGP":
         """Construct the hypergraph product of two classical codes.
 
@@ -104,22 +77,25 @@ class HGP(CSSCode):
         ----------
         h1, h2 : np.ndarray
             Binary parity-check matrices of the seeds. ``h2`` defaults to ``h1``.
-            The code distance is computed by enumerating the 2^k codewords of each
-            seed and of its transpose, so it is slow for seeds of large dimension.
         code_name : str, optional
             Human-readable name for the code.
         system_coordinate : Tuple[int, int], optional
             Position of the patch, appended to the coordinates of all its nodes.
+        distance : int, optional
+            Distance of the code, if you know it. It is never computed: by default,
+            ``code.d`` is the weight of the lightest logical operator of the basis, which
+            is only an upper bound.
         """
         h1 = cls._as_seed(h1)
         h2 = h1 if h2 is None else cls._as_seed(h2)
 
-        distance = cls._exact_distance(h1, h2)
         hx, hz = hypergraph_product(h1, h2)
         logical_qubits = [
             (x.astype(int).tolist(), z.astype(int).tolist())
             for x, z in get_canonical_basis(h1, h2).values()
         ]
+        if not logical_qubits:
+            raise ValueError("The product of these seeds encodes no logical qubit.")
         var_coordinate, check_coordinate = cls._build_coordinates(
             h1, h2, system_coordinate
         )
@@ -132,9 +108,13 @@ class HGP(CSSCode):
             var_coordinate=var_coordinate,
             check_coordinate=check_coordinate,
         )
-        # from_css_pcm takes the lightest given logical operator, which is only an
-        # upper bound on the distance.
-        code.d = distance
+        if distance is not None:
+            if not 0 < distance <= code.d:
+                raise ValueError(
+                    f"distance must be between 1 and {code.d}, the weight of the "
+                    f"lightest logical operator, but it is {distance}."
+                )
+            code.d = distance
         return code
 
     @staticmethod
@@ -179,5 +159,9 @@ class HGP(CSSCode):
         """Construct a shipped [[n, k, d]] code (see ``available_parameters``)."""
         h1, h2 = cls.load_seeds(n, k, d)
         return cls.from_seeds(
-            h1, h2, code_name=code_name, system_coordinate=system_coordinate
+            h1,
+            h2,
+            code_name=code_name,
+            system_coordinate=system_coordinate,
+            distance=d,
         )
