@@ -242,10 +242,13 @@ What the experiment is, in `experiment.json`:
   attached to those gates only: a qubit with no gate in a layer gets none.
   A knob with factor 0 is off. `before_round_data_depolarization` is refused: `StimLikeNoiseModel` accepts
   it but does not apply it yet.
-- `DecoderSpec(name=...)` names a sinter decoder. Decoders sinter does not ship
-  (e.g. BP+OSD) are passed at run time with
-  `experiment.sample(custom_decoders={"bposd": SinterBpOsdDecoder(...)})`;
-  `options` records their configuration in the export.
+- `DecoderSpec(name=...)` names a sinter decoder. With ldpc 3
+  (`uv sync --extra ldpc3`), `"ldpc_vibe"`, `"ldpc_bp_osd"` and `"ldpc_bp_lsd"`
+  are built from the spec, `options` being the keywords of the ldpc class; see
+  [decoders](decoders.md) for the choice, the options and the papers to cite.
+  Any other decoder is passed at run time with
+  `experiment.sample(custom_decoders={"mine": decoder})`; `options` then only
+  records its configuration in the export.
 - `export(path)` writes a `.zip` when the path ends in `.zip`, else a
   directory. Options: `frames=True` adds one SVG per frame,
   `noisy_circuits=False` keeps only the noiseless circuit,

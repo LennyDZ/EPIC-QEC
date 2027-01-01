@@ -22,6 +22,7 @@ from .animation import (
     write_animation_svg,
     write_frame_svgs,
 )
+from .decoders import LDPC_DECODERS, ldpc_decoder
 from .experiment import (
     DecodingResults,
     ErrorRateCurve,
@@ -52,10 +53,12 @@ __all__ = [
     "ExperimentKind",
     "ExperimentSpec",
     "ExportedExperiment",
+    "LDPC_DECODERS",
     "NoiseSweep",
     "SamplingSpec",
     "TraceRecorder",
     "circuit_metrics",
+    "ldpc_decoder",
     "list_experiments",
     "program_metrics",
     "render_animation_svg",

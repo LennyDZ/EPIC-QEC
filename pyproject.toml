@@ -27,6 +27,13 @@ dependencies = [
 	"xgi>=0.10.2",
 ]
 
+[project.optional-dependencies]
+# Decoders "ldpc_vibe", "ldpc_bp_osd" and "ldpc_bp_lsd" (epic.export.decoders).
+# The rest of EPIC works with versions 2 and 3 of ldpc.
+ldpc3 = [
+	"ldpc>=3",
+]
+
 [dependency-groups]
 dev = [
 	"black>=26.3.1",
@@ -36,8 +43,10 @@ dev = [
 	"pytest-cov",
 ]
 # LRCircuit syndrome extraction (epic.modules.qec_primitives.syndrome_extraction.lr_circuit)
+# It imports modules of ldpc 2 that version 3 removed.
 lr = [
 	"lr-circuits",
+	"ldpc<3",
 ]
 visualization = [
 	"matplotlib>=3.10.8",
@@ -67,6 +76,11 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 pythonpath = ["src", "."]
 addopts = "-ra"
+
+[tool.uv]
+conflicts = [
+	[{ group = "lr" }, { extra = "ldpc3" }],
+]
 
 [tool.uv.sources]
 lr-circuits = { git = "https://github.com/LennyDZ/LR-circuits.git", rev = "1c4921d03834b088d803c28ac1f18a2369c2b7e0" }
