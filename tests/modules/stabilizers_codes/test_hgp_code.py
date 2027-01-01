@@ -126,8 +126,16 @@ def test_distance_is_given_and_not_computed():
     seeds = HGP.load_seeds(625, 25, 8)
     assert HGP.from_seeds(*seeds).d == 10
     assert HGP.from_seeds(*seeds, distance=8).d == 8
-    with pytest.raises(ValueError, match="between 1 and 10"):
-        HGP.from_seeds(*seeds, distance=11)
+
+
+@pytest.mark.parametrize("distance", [0, 4, 1.5])
+def test_invalid_distance(distance):
+    with pytest.raises(ValueError, match="integer between 1 and 3"):
+        HGP.from_seeds(HAMMING, distance=distance)
+
+
+def test_numpy_distance_becomes_an_int():
+    assert type(HGP.from_seeds(HAMMING, distance=np.int64(3)).d) is int
 
 
 def test_logical_basis_on_random_seeds():

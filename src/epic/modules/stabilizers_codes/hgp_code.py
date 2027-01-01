@@ -109,12 +109,13 @@ class HGP(CSSCode):
             check_coordinate=check_coordinate,
         )
         if distance is not None:
-            if not 0 < distance <= code.d:
+            is_integer = isinstance(distance, (int, np.integer))
+            if not is_integer or not 1 <= distance <= code.d:
                 raise ValueError(
-                    f"distance must be between 1 and {code.d}, the weight of the "
-                    f"lightest logical operator, but it is {distance}."
+                    f"distance must be an integer between 1 and {code.d}, the weight "
+                    f"of the lightest logical operator, but it is {distance}."
                 )
-            code.d = distance
+            code.d = int(distance)
         return code
 
     @staticmethod
