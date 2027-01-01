@@ -176,28 +176,24 @@ class HomologicalMeasurement(PPM):
         """
         if rng is None:
             rng = np.random.default_rng(0)
-        # v is any matrix whose rows form a basis of v^T*f_0 | v in ker(H_d^T)
-        v_in_ker = m2a.kernel(H_d.T).toarray()  # type: ignore
-        vT_f0 = (v_in_ker @ f0) % 2
-
-        col_basis = m2a.row_basis(vT_f0.T).astype(np.int8)  # type: ignore
-        mV = col_basis.T
-        # reduced row echelon form v
-        mV, _, _, tc = m2a.reduced_row_echelon(mV)
-        mV = (mV @ tc.T) % 2
-        mV, rank_v, _, pivot_cols = m2a.row_echelon(mV)
-        pivot_cols = np.asarray(pivot_cols[:rank_v], dtype=int)
+        # The rows of V span v^T*f_0 | v in ker(H_d^T): the cycles of the ancilla that
+        # are already products of checks of the codes (V = 0 if their checks are
+        # independent), so delta0 does not need them.
+        v_in_ker = m2a.nullspace(H_d.T).toarray()  # type: ignore
+        mV, pivot_cols = (v_in_ker @ f0 % 2).astype(np.uint8), []
+        if len(mV) > 0:  # ldpc 2 does not take a matrix without rows
+            mV, _, _, pivot_cols = m2a.row_echelon(mV, full=True)
 
         # define W over GF(2) so that ker(W) = im(delta1)
-        left_null_basis = m2a.nullspace(delta1.copy().T)
-        mW = left_null_basis  # type: ignore
+        mW = m2a.nullspace(delta1.T).toarray()  # type: ignore
+        if len(mW) == 0:  # the ancilla has no cycle
+            return mW.astype(np.int8)
 
         if not np.allclose(mW @ delta1 % 2, 0):
             raise ValueError("mW @ delta1 % 2 != 0")
 
         # Normalize W (row echelon + zero row removal) before trying row-mixing.
-        mW, _, _, tc = m2a.reduced_row_echelon(mW)
-        mW = (mW @ tc.T) % 2
+        mW = m2a.row_echelon(mW, full=True)[0]
         mW = mW[~np.all(mW == 0, axis=1)]
         mW_base = mW.copy()
 
@@ -208,8 +204,7 @@ class HomologicalMeasurement(PPM):
                 if mW_mixed[row_index, pivot_col]:  # type: ignore
                     mW_mixed[row_index] = (mW_mixed[row_index] + mV[pivot_row_index]) % 2  # type: ignore
 
-        mW_mixed, _, _, tc = m2a.reduced_row_echelon(mW_mixed)
-        mW_mixed = (mW_mixed @ tc.T) % 2
+        mW_mixed = m2a.row_echelon(mW_mixed, full=True)[0]
         mW_mixed = mW_mixed[~np.all(mW_mixed == 0, axis=1)]
 
         if np.allclose(mW_mixed @ delta1 % 2, 0):
@@ -217,8 +212,8 @@ class HomologicalMeasurement(PPM):
         else:
             mW = mW_base
 
-        if mW.shape[0] == 0 and mV.shape[0] == 0:
-            return np.empty((0, 0), dtype=np.int8)
+        if len(mW) == 0:  # every cycle is already a product of checks
+            return mW.astype(np.int8)
 
         def rnd_invertible_matrix(rows, cols, max_attempts=100):
             for _ in range(max_attempts):
