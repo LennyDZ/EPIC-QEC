@@ -570,6 +570,11 @@ class HomologicalMeasurement(PPM):
             tag=f"hm_init_ancilla_{self.tag or 'untagged'}",
         )
 
+        # Steps 2 and 3 of the paper's protocol (Sec. III): measure once the new ptype
+        # checks, whose product is the outcome, and all the dual checks, which the merge
+        # extends. The codes' own ptype checks do not change and wait for step 4.
+        # Step 4 (cone_syndrome) repeats all the checks: the outcome is then measured
+        # objective_distance + 1 times, which helps when measurements are noisy.
         ptype_anc_syd = ExtractSyndrome(
             target=TannerGraph(
                 variable_nodes=cone_system.variable_nodes,
