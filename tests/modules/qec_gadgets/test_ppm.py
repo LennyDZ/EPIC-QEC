@@ -5,27 +5,30 @@ from epic import CheckNode, PauliChar, TannerEdge, TannerGraph, VariableNode
 from epic.core.qec_object import LogicalOperator
 from epic.modules.qec_gadgets.pauli_product_measurement.ppm import PPM
 
+Z = PauliChar.Z
+
 
 def test_correction_satisfies_the_checks_solved_first():
     """A check with one ancilla qubit fixes that qubit for all the other checks.
 
-    The logical X on ``data`` violates the second of these Z checks:
+    The logical X on d1 and d2 violates the last two of these Z checks:
 
-        alone:  a0                 even, so a0 is not in the correction
-        both:   data, a0, a1       violated, so exactly one of a0 and a1 is
+        c0: a0              satisfied, so a0 is not in the correction
+        c1: d1, a0, a1      violated
+        c2: d2, a1          violated, so a1 is in the correction
 
-    Only a1 satisfies both. Forgetting the first check gives a0 instead.
+    Forgetting c0 and c2 when solving c1 would add a0.
     """
-    data, a0, a1 = (VariableNode(tag=tag) for tag in ("data", "a0", "a1"))
-    alone, both = (CheckNode(tag=t, check_type=PauliChar.Z) for t in ("alone", "both"))
+    d1, d2, a0, a1 = (VariableNode(tag=tag) for tag in ("d1", "d2", "a0", "a1"))
+    c0, c1, c2 = (CheckNode(tag=tag, check_type=Z) for tag in ("c0", "c1", "c2"))
     edges = {
-        TannerEdge(variable_node=v, check_node=c, pauli_checked=PauliChar.Z)
-        for c, v in [(alone, a0), (both, data), (both, a0), (both, a1)]
+        TannerEdge(variable_node=v, check_node=c, pauli_checked=Z)
+        for c, v in [(c0, a0), (c1, d1), (c1, a0), (c1, a1), (c2, d2), (c2, a1)]
     }
     merged = TannerGraph(
-        variable_nodes={data, a0, a1}, check_nodes={alone, both}, edges=edges
+        variable_nodes={d1, d2, a0, a1}, check_nodes={c0, c1, c2}, edges=edges
     )
-    ancilla = TannerGraph(variable_nodes={a0, a1})
-    logical_x = LogicalOperator(logical_type=PauliChar.X, target_nodes=(data,))
+    ancilla = TannerGraph(variable_nodes={a0, a1}, check_nodes={c0, c1, c2})
+    logical_x = LogicalOperator(logical_type=PauliChar.X, target_nodes=(d1, d2))
 
-    assert PPM._find_correction(merged, ancilla, [logical_x]) == {a1}
+    assert PPM._find_correction(merged, ancilla, logical_x) == {a1}

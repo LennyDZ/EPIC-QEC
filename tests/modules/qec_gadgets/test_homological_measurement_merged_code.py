@@ -143,29 +143,30 @@ def test_measurement_between_two_toric_codes_compiles():
     _assert_observables_are_zero(circuit)
 
 
-@pytest.mark.parametrize(
-    "measured, surviving_x",
-    [
-        ([0], [1]),  # Z_0 destroys X_0 and leaves X_1
-        ([0, 1], [0, 1]),  # Z_0 Z_1 destroys X_0 and X_1 but leaves X_0 X_1
-    ],
-)
-def test_measurement_inside_one_block(measured, surviving_x):
-    """Measure one logical Z, or a product of two that share a qubit, in a [[4,2,2]] code.
+@pytest.mark.parametrize("measured", [[3], [0, 2], [0, 1, 3], [0, 1, 2, 3]])
+def test_measurement_inside_one_block(measured):
+    """Measure the product of one to four logical Zs of a [[6,4,2]] code.
 
-    The logical qubits start in |+>, so the result is random. Two circuits check it:
+    The supports of the logical Zs overlap, and logical Xs cross logical Zs of other
+    qubits. The logical qubits start in |+>, so the result is random. Two circuits:
 
-    1. a readout in Z must agree with the result, so the right operator was measured;
-    2. a readout in X must still give + for the logical X that the measurement leaves.
+    1. a readout in Z must agree with the result, so the right product was measured;
+    2. a readout in X must still give + for each logical X that commutes with the
+       product: those not measured, and the pairs of measured ones.
     """
-    ones = np.ones((1, 4), dtype=np.uint8)
-    # Z_0 and Z_1 share the first qubit, so it is not in the support of Z_0 Z_1.
-    logicals = [([0, 1, 0, 1], [1, 1, 0, 0]), ([0, 0, 1, 1], [1, 0, 1, 0])]
-    targets = [f"c_{i}" for i in measured]
-    for basis, observable in [
-        (Z, ["hm_PP_M"] + [f"readout_r_c_lq_{i}" for i in measured]),
-        (PauliChar.X, [f"readout_r_c_lq_{i}" for i in surviving_x]),
-    ]:
+    ones = np.ones((1, 6), dtype=np.uint8)
+    xs = [{1, 2}, {2, 3}, {3, 4}, {4, 5}]
+    zs = [{0, 1}, {1, 2}, {0, 1, 2, 3}, {1, 2, 3, 4}]
+    logicals = [
+        tuple([int(q in op) for q in range(6)] for op in pair) for pair in zip(xs, zs)
+    ]
+    readout = [f"readout_r_c_lq_{i}" for i in range(4)]
+    agree = [["hm_PP_M"] + [readout[i] for i in measured]]
+    survive = [[readout[i]] for i in range(4) if i not in measured]
+    survive += [[readout[i], readout[measured[-1]]] for i in measured[:-1]]
+
+    for basis, observables in [(Z, agree), (PauliChar.X, survive)]:
         code = CSSCode.from_css_pcm("c", hx=ones, hz=ones, logical_qubits=logicals)
-        circuit = _circuit([code], targets, PauliEigenState.X_plus, basis, [observable])
+        targets = [f"c_{i}" for i in measured]
+        circuit = _circuit([code], targets, PauliEigenState.X_plus, basis, observables)
         _assert_observables_are_zero(circuit)

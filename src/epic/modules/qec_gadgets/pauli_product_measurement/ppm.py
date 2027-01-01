@@ -1,4 +1,4 @@
-from typing import List, Set
+from typing import Set
 import ldpc.mod2 as m2a
 import numpy as np
 
@@ -31,30 +31,26 @@ class PPM(LogicGadget):
     def _find_correction(
         merged_code: TannerGraph,
         ancilla_system: TannerGraph,
-        anticommuting_lop: List[LogicalOperator],
+        logical_operator: LogicalOperator,
     ) -> Set[TannerNode]:
         """
-        Find the correction to apply based on the logical operators that anticommute with the measurement operator.
-        These will be expended in the merged code, in order to fix them correctly after readout of the ancilla,
-        one need to know how.
+        Find the ancilla qubits whose readout corrects a logical operator.
 
-        This find a set of nodes in the ancilla graph such that the union of the support of the
-        anticommuting logical operators and this set is a logical operator in the merged code.
+        The logical operator can anticommute with some of the new checks. It survives the
+        measurement once it is extended on ancilla qubits, such that the union of its
+        support and these qubits is a logical operator of the merged code. The parity of
+        their readout is then its correction.
+
+        Each ancilla qubit touches an even number of new checks, so this only works if the
+        operator violates an even number of them. If the number is odd, the operator
+        anticommutes with the measured product and does not survive, but its product with
+        another such operator does. One more violated check, the same for all operators,
+        then makes the number even. It cancels out of the product, so the product has the
+        right correction when each operator has its own.
         """
+        measurement_type = logical_operator.logical_type.dual()
 
-        if len(anticommuting_lop) == 0:
-            return set()
-        if any(
-            lop.logical_type != anticommuting_lop[0].logical_type
-            for lop in anticommuting_lop
-        ):
-            raise ValueError(
-                "Currently cannot handle multiple anticommuting logical operators of different types, as the correction is ambiguous."
-            )
-
-        measurement_type = anticommuting_lop[0].logical_type.dual()
-
-        merged_code_pcm, col_nodes, _ = merged_code.parity_check_matrix
+        merged_code_pcm, col_nodes, row_nodes = merged_code.parity_check_matrix
 
         # split merged_code_pcm in two horizonzally, to get hx and hz
         mid = merged_code_pcm.shape[1] // 2  # type: ignore
@@ -76,17 +72,23 @@ class PPM(LogicGadget):
         h_ancilla = h_meas[:, col_in_ancilla]
         h_data = h_meas[:, col_not_in_ancilla]
 
-        l = np.zeros(h_data.shape[1], dtype=int)
-        for lop in anticommuting_lop:
-            for i, data_node in enumerate(data_col_nodes):
-                if data_node in lop.target_nodes:
-                    l[i] = l[i] ^ 1
+        support = set(logical_operator.target_nodes)
+        l = np.array([node in support for node in data_col_nodes], dtype=int)
 
         violated_stabs = (h_data @ l) % 2
 
         anticommuting_checks = {
             i for i, is_violated in enumerate(violated_stabs) if is_violated == 1
         }
+
+        if len(anticommuting_checks) % 2 == 1:
+            reference_check = next(
+                i
+                for i, check in enumerate(row_nodes)
+                if check in ancilla_system.check_nodes
+                and check.check_type == measurement_type
+            )
+            anticommuting_checks ^= {reference_check}
 
         if len(anticommuting_checks) == 0:
             return set()

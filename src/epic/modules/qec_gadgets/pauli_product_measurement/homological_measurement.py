@@ -41,6 +41,8 @@ class HomologicalMeasurement(PPM):
 
     Ref: DOI: 10.1103/PhysRevX.15.021088
 
+    It measures the product of any number of logical operators, all X or all Z.
+
     The ancilla system is built with a random search (``delta0``, Algorithm 2 of
     the paper), so the gadget takes a ``seed``:
 
@@ -524,11 +526,6 @@ class HomologicalMeasurement(PPM):
             for lq in logical_qubits
         ]
 
-        anticommuting_lop = [
-            lq.logical_z if ptype == PauliChar.X else lq.logical_x
-            for lq in logical_qubits
-        ]
-
         ancilla_system, connecting_edges = self._build_cone_code(
             codes, lop_involved, ptype, rng=self._rng()  # type: ignore
         )
@@ -659,28 +656,25 @@ class HomologicalMeasurement(PPM):
             )
         ]
 
-        if len(anticommuting_lop) == 1:
-            # The measurement destroys the only target that anticommutes with it, so
-            # there is nothing to correct (and no correction exists).
-            correction = set()
-        else:
-            correction = self._find_correction(
-                cone_system, ancilla_system, anticommuting_lop
+        # The logical operators of the other type each need their own correction. This
+        # includes logical qubits that are not measured: they can cross the product too.
+        lop_updates = {}
+        for lq in {q.id: q for code in codes for q in code.logical_qubits}.values():
+            lop = lq.logical_z if ptype == PauliChar.X else lq.logical_x
+            correction = self._find_correction(cone_system, ancilla_system, lop)
+            lop_updates[lop.id] = LogicalOperatorUpdate(
+                new_correction={
+                    Measurement(
+                        n.id,
+                        parent_gadget_id=self.id,
+                        parent_primitive_id=ancilla_readout.id,
+                    )
+                    for n in correction
+                },
             )
 
-        lop_update = LogicalOperatorUpdate(
-            new_correction={
-                Measurement(
-                    n.id,
-                    parent_gadget_id=self.id,
-                    parent_primitive_id=ancilla_readout.id,
-                )
-                for n in correction
-            },
-        )
-
         return (
-            {anticommuting_lop[0].id: lop_update},
+            lop_updates,
             observable,
             primitives,
             qubits_used,
