@@ -24,11 +24,17 @@ uv sync --all-groups
 source .venv/bin/activate
 ```
 
+This installs ldpc 2, which the LRCircuit syndrome extraction needs. For the [decoders of ldpc 3](docs/decoders.md) (Vibe, BP+OSD, BP+LSD), without LRCircuit, run `uv sync --extra ldpc3` instead.
+
 You can then run the test suite with:
 
 ```bash
 pytest
 ```
+
+## Acknowledgements
+
+The Vibe, BP+OSD and BP+LSD decoders come from [ldpc](https://github.com/qec-codes/ldpc), by Stergios Koutsioumpas, Holly Farler and Joschka Roffe. EPIC also relies on ldpc for linear algebra over GF(2). If you use these decoders, please cite the papers listed in [credits and citation](docs/decoders.md#credits-and-citation).
 
 ## License
 

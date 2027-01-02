@@ -185,9 +185,10 @@ class DecoderSpec(BaseModel):
     """A sinter decoder, by name.
 
     Built-in sinter decoders (``"pymatching"``, ``"fusion_blossom"``, ...) work
-    as is. Others are passed to ``Experiment.sample`` as
-    ``custom_decoders={name: decoder}``; ``options`` records how that decoder
-    was configured, for the reader of the export.
+    as is. ``"ldpc_vibe"``, ``"ldpc_bp_osd"`` and ``"ldpc_bp_lsd"`` are built from
+    ``options``, the keywords of the class in ldpc >= 3. Others are passed to
+    ``Experiment.sample`` as ``custom_decoders={name: decoder}``; ``options``
+    records how that decoder was configured, for the reader of the export.
     """
 
     name: str = "pymatching"

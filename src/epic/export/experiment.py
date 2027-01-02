@@ -74,6 +74,7 @@ from pydantic import BaseModel, Field
 
 from epic.core.compilation import CompiledExperiment, QECCompiler
 from epic.core.data_structure import QuantumProgram
+from .decoders import LDPC_DECODERS, ldpc_decoder
 from .metrics import allocated_codes, circuit_metrics, program_gadgets, program_metrics
 from .spec import CodeParameters, ExperimentSpec
 from .trace import CompilationTrace, trace_json_schema
@@ -163,7 +164,7 @@ class DecodingResults(BaseModel):
 
 def _software_versions() -> dict[str, str]:
     versions = {"python": platform.python_version()}
-    for package in ("epic", "stim", "sinter", "pymatching"):
+    for package in ("epic", "stim", "sinter", "pymatching", "ldpc"):
         try:
             versions[package] = version(package)
         except PackageNotFoundError:
@@ -247,6 +248,9 @@ class Experiment:
     ) -> list["sinter.TaskStats"]:
         """Run sinter over the noise sweep and every decoder; keep and return the stats.
 
+        The decoders of ldpc >= 3 (``LDPC_DECODERS``) are built from their spec; any
+        other decoder sinter does not ship goes in ``custom_decoders``.
+
         sinter samples in worker processes. In a script (not a notebook), call
         this under ``if __name__ == "__main__":``, or the workers re-run the
         script on start-up and sampling never begins.
@@ -261,12 +265,18 @@ class Experiment:
             )
             for p in self.spec.noise.p_values
         ]
+        decoders = dict(custom_decoders or {})
+        for decoder in self.spec.decoders:
+            if decoder.name in LDPC_DECODERS and decoder.name not in decoders:
+                decoders[decoder.name] = ldpc_decoder(
+                    decoder, stim.Circuit(self.circuit())
+                )
         sampling = self.spec.sampling
         self.stats = sinter.collect(
             num_workers=sampling.num_workers,
             tasks=tasks,
             decoders=[d.name for d in self.spec.decoders],
-            custom_decoders=dict(custom_decoders) if custom_decoders else None,
+            custom_decoders=decoders or None,
             max_shots=sampling.max_shots,
             max_errors=sampling.max_errors,
             print_progress=print_progress,

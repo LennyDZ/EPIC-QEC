@@ -9,6 +9,10 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform == 'emscripten'",
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
+conflicts = [[
+    { package = "epic", extra = "ldpc3" },
+    { package = "epic", group = "lr" },
+]]
 
 [[package]]
 name = "annotated-types"
@@ -105,7 +109,7 @@ name = "bposd"
 version = "2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ldpc" },
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" } },
     { name = "numpy" },
     { name = "scipy" },
 ]
@@ -127,7 +131,7 @@ name = "cffi"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/eb/56/b1ba7935a17738ae8453301356628e8147c79dbb825bcbc73dc7401f9846/cffi-2.0.0.tar.gz", hash = "sha256:44d1b5909021139fe36001ae048dbdde8214afa20200eda0f64c068cac5d5529", size = 523588, upload-time = "2025-09-08T23:24:04.541Z" }
 wheels = [
@@ -275,7 +279,7 @@ name = "click"
 version = "8.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bb/63/f9e1ea081ce35720d8b92acde70daaedace594dc93b693c869e0d5910718/click-8.3.3.tar.gz", hash = "sha256:398329ad4837b2ff7cbe1dd166a4c0f8900c3ca3a218de04466f38f6497f18a2", size = 328061, upload-time = "2026-04-22T15:11:27.506Z" }
 wheels = [
@@ -538,7 +542,8 @@ version = "0.1.3"
 source = { editable = "." }
 dependencies = [
     { name = "autqec" },
-    { name = "ldpc" },
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-4-epic-lr'" },
+    { name = "ldpc", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-4-epic-ldpc3' or extra != 'group-4-epic-lr'" },
     { name = "numpy" },
     { name = "pydantic" },
     { name = "pymatching" },
@@ -552,6 +557,11 @@ dependencies = [
     { name = "xgi" },
 ]
 
+[package.optional-dependencies]
+ldpc3 = [
+    { name = "ldpc", version = "3.0.0", source = { registry = "https://pypi.org/simple" } },
+]
+
 [package.dev-dependencies]
 dev = [
     { name = "black" },
@@ -561,6 +571,7 @@ dev = [
     { name = "pytest-cov" },
 ]
 lr = [
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" } },
     { name = "lr-circuits" },
 ]
 visualization = [
@@ -572,6 +583,7 @@ visualization = [
 requires-dist = [
     { name = "autqec", specifier = ">=1.0.1" },
     { name = "ldpc", specifier = ">=2.4.1" },
+    { name = "ldpc", marker = "extra == 'ldpc3'", specifier = ">=3" },
     { name = "numpy", specifier = ">=1.26.4" },
     { name = "pydantic", specifier = ">=2.13.3" },
     { name = "pymatching", specifier = ">=2.3.1" },
@@ -584,6 +596,7 @@ requires-dist = [
     { name = "sympy", specifier = ">=1.14.0" },
     { name = "xgi", specifier = ">=0.10.2" },
 ]
+provides-extras = ["ldpc3"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -593,7 +606,10 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
-lr = [{ name = "lr-circuits", git = "https://github.com/LennyDZ/LR-circuits.git?rev=1c4921d03834b088d803c28ac1f18a2369c2b7e0" }]
+lr = [
+    { name = "ldpc", specifier = "<3" },
+    { name = "lr-circuits", git = "https://github.com/LennyDZ/LR-circuits.git?rev=1c4921d03834b088d803c28ac1f18a2369c2b7e0" },
+]
 visualization = [
     { name = "matplotlib", specifier = ">=3.10.8" },
     { name = "pypdf", specifier = ">=5.0.0" },
@@ -706,7 +722,7 @@ name = "ipykernel"
 version = "7.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "appnope", marker = "sys_platform == 'darwin'" },
+    { name = "appnope", marker = "sys_platform == 'darwin' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "comm" },
     { name = "debugpy" },
     { name = "ipython" },
@@ -730,14 +746,14 @@ name = "ipython"
 version = "9.14.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "decorator" },
     { name = "ipython-pygments-lexers" },
     { name = "jedi" },
     { name = "matplotlib-inline" },
-    { name = "pexpect", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "pexpect", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr') or (sys_platform == 'win32' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "prompt-toolkit" },
-    { name = "psutil", marker = "sys_platform != 'emscripten'" },
+    { name = "psutil", marker = "sys_platform != 'emscripten' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "pygments" },
     { name = "stack-data" },
     { name = "traitlets" },
@@ -948,14 +964,22 @@ wheels = [
 name = "ldpc"
 version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
 dependencies = [
-    { name = "numpy" },
-    { name = "pymatching" },
-    { name = "pytest" },
-    { name = "scipy" },
-    { name = "sinter" },
-    { name = "stim" },
-    { name = "tqdm" },
+    { name = "numpy", marker = "extra == 'group-4-epic-lr'" },
+    { name = "pymatching", marker = "extra == 'group-4-epic-lr'" },
+    { name = "pytest", marker = "extra == 'group-4-epic-lr'" },
+    { name = "scipy", marker = "extra == 'group-4-epic-lr'" },
+    { name = "sinter", marker = "extra == 'group-4-epic-lr'" },
+    { name = "stim", marker = "extra == 'group-4-epic-lr'" },
+    { name = "tqdm", marker = "extra == 'group-4-epic-lr'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ac/3d/1642f2456dc4c494ab1209b8da8a886cd4e82280839c8ef434294492738d/ldpc-2.4.1.tar.gz", hash = "sha256:729376026af4e46e550c333152f073dcf42224589380d309f38923e00736ceba", size = 1077057, upload-time = "2025-12-08T15:10:52.19Z" }
 wheels = [
@@ -974,6 +998,44 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c9/8e/acc202ff674adbd7ea669bdebd3a25d79ef959580d00fc83abad15044651/ldpc-2.4.1-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c5a5359842a5be1bd026a887e4cdd77e8ba01c5ad70088fd50180715b60eac21", size = 8108700, upload-time = "2025-12-08T15:10:47.939Z" },
     { url = "https://files.pythonhosted.org/packages/a1/5d/9b225037ffeae0ed37d8a7480d42896be062dfca77107f966e7dad04d40c/ldpc-2.4.1-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:569e9b6b13aa0165a49c6108eec3fda573054f62bb04927ff934c06ba5420c8e", size = 8226530, upload-time = "2025-12-08T15:10:49.235Z" },
     { url = "https://files.pythonhosted.org/packages/1d/b0/bdf54742c088af7eeda98a79e27bf36f9c51f7fa674456c1ac1a4d5a2ebf/ldpc-2.4.1-cp314-cp314-win_amd64.whl", hash = "sha256:35426040ccbf633683009de0528eee06b4fa944ffdf13e6f89167770bc4fe10d", size = 1762702, upload-time = "2025-12-08T15:10:50.702Z" },
+]
+
+[[package]]
+name = "ldpc"
+version = "3.0.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'win32'",
+    "python_full_version < '3.14' and sys_platform == 'emscripten'",
+    "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+]
+dependencies = [
+    { name = "numpy" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4b/73/8c9efcc1f759235489d0927a3796b740e0a7998b7719bacc3b5b1eba74e6/ldpc-3.0.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:fee5de2861614daf2c69c67cc74e0abf3e77cc4b9b6ae97bf1bce40bdf6848b3", size = 4725744, upload-time = "2026-12-27T10:07:15.876Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/f7/28be0efea5039f3c35d8a9693f11e22be7b35ad28b7871d9b2dda74e6ab7/ldpc-3.0.0-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:257ac91a363dcf143cfe3a94cbc1606fd49a224db6b454bcc03d8d818d138de1", size = 6402862, upload-time = "2026-12-27T10:07:17.375Z" },
+    { url = "https://files.pythonhosted.org/packages/16/39/6f30ee11f8b3835b47467499615083c9b196fa03bb733979e2f199e9c709/ldpc-3.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f7726f8e56fc777549bf8afc35b99e6ddefea413f32a43d646c5a701169625ad", size = 8671142, upload-time = "2026-12-27T10:04:13.201Z" },
+    { url = "https://files.pythonhosted.org/packages/2b/f0/91a517c56960fc449ec45eafdf4dd4529015a83fa1f54d1001b9cc212dee/ldpc-3.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:41c062dfa0f68e263298ed96e6a93c4ea3ef0e579c98c9e260a05aa7960524b1", size = 10825989, upload-time = "2026-12-27T10:07:19.224Z" },
+    { url = "https://files.pythonhosted.org/packages/dc/94/07b22a8da6ac7fefc81e9993456d208597b46c0fec0e610d87d2ee679883/ldpc-3.0.0-cp312-cp312-win_amd64.whl", hash = "sha256:44f69aa37cd3adc0867a1fef31cb3c596595286aa2d62ae3d5aa4fb3f82c1b19", size = 6914980, upload-time = "2026-12-27T10:07:21.278Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/88/d435b2e47abea9fd0fec5918636be99a9e9c076c98d5ecf008fe4ab34b00/ldpc-3.0.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:34affd19815f31c248da8585fe8078ea5aed9fd71ffe169634c9367a8c096e34", size = 4725895, upload-time = "2026-12-27T10:07:22.799Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/04/868d579c4f22710ccb9a4a48e332413cca3f14ae842f93a3877fb898eacb/ldpc-3.0.0-cp313-cp313-macosx_11_0_x86_64.whl", hash = "sha256:508039a582fed29cbb1ee1beed3ff1ce89720c346df65404db5cb04922001f52", size = 6402887, upload-time = "2026-12-27T10:07:24.222Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/b8/60b16a3ce343df9e0b16fc04354bf128b4f669ea268987bf986014a89359/ldpc-3.0.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:88cd3ef5be219e0e1af419a692bfa6715b492019a7552b5152e02966826692c7", size = 8671226, upload-time = "2026-12-27T10:04:15.347Z" },
+    { url = "https://files.pythonhosted.org/packages/77/5f/4a7ba3bbd160647fe68f04499d296e8ff029e537bc5471be5db26983501b/ldpc-3.0.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:20ab7b559d6d1dff2112fa8f5335e6a3216f1afdf4611f61d58070ade7457b3f", size = 10826359, upload-time = "2026-12-27T10:07:26.027Z" },
+    { url = "https://files.pythonhosted.org/packages/75/06/6554498118b89e689b0be534c2a99c44750e8a9808515762bb9c1492a8b1/ldpc-3.0.0-cp313-cp313-win_amd64.whl", hash = "sha256:5b342a1b27696089df99c49b1e35dd6df0f1a595bea21a315d4209b1b019197d", size = 6914755, upload-time = "2026-12-27T10:07:28.192Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/05/33100c0351ab87021852963f7a4e214ff76c88c70c580d8d2eb5f00be153/ldpc-3.0.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:c4132590a9c0767401b16aee408594b6f7472450e48e89db65cb670cf1040a12", size = 4737274, upload-time = "2026-12-27T10:07:30.112Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/ff/fc18361a37ddefb1bfe4606f50118b31d310333cea646cf29bb5c8eccc8c/ldpc-3.0.0-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:2709f277c8d5d1892d6e8e535e5288c97820159284a2fade256b89ccee5da8b7", size = 6411043, upload-time = "2026-12-27T10:07:31.645Z" },
+    { url = "https://files.pythonhosted.org/packages/59/d7/a53ff357bfb4b2f4f217f350feb6fa8c92846653f06c99be86b1db89a8d0/ldpc-3.0.0-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1fb53fdaf5c6fa2af8587a6b345399a8980f03743b7c3317caad1e161fab5f3b", size = 8679137, upload-time = "2026-12-27T10:04:17.48Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/5d/aec4ac54173705fd8c3e5b31133b43a1a62b8615e90499d04b6f9ac7bce7/ldpc-3.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:105ac3c9a0adbbc8ccd93b2e406c4097242c3bd8f1691faee2664c4249ca6309", size = 10826397, upload-time = "2026-12-27T10:07:33.266Z" },
+    { url = "https://files.pythonhosted.org/packages/54/ae/1b51b0679050077681314c4669b26e82e8f200d41a32004e2b624d6c6de2/ldpc-3.0.0-cp314-cp314-win_amd64.whl", hash = "sha256:e4369004ecf66047e4798e4e047e629ebe248080921d760756a202b8739df6be", size = 7125460, upload-time = "2026-12-27T10:07:35.402Z" },
+    { url = "https://files.pythonhosted.org/packages/09/69/208b03b8e7551075007fafdb35345478f2b57d87c73aad42d8c9a4f41785/ldpc-3.0.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:3ad874a545f5796641c3a081a42cb22a7b0de4b7fd4aae0ff6fcf1a2b4563449", size = 4737585, upload-time = "2026-12-27T10:07:37.246Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/67/c7566415176ffc7c733c2b4d4a5c5580797bb8e8fff3abe5facc920580e9/ldpc-3.0.0-cp315-cp315-macosx_11_0_x86_64.whl", hash = "sha256:d4bf43ee4a532da80ecf1132e6b5e23e98f8e5c10cebfdf69b4dac52b0802a73", size = 6411041, upload-time = "2026-12-27T10:07:38.753Z" },
+    { url = "https://files.pythonhosted.org/packages/53/22/1c821cdcb9f36fe413fbcce33f967eb229936b8d07f86fbf0f6974ad7efe/ldpc-3.0.0-cp315-cp315-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ec051c0b1147ce0a52fc45b3af8c24f57e2d047c19f03b78a55f5fa587462a4c", size = 8679103, upload-time = "2026-12-27T10:04:19.785Z" },
+    { url = "https://files.pythonhosted.org/packages/17/11/0dd84b907c79caff09d9c882772452ef8acb98c1e67e0c1b79ee9b464770/ldpc-3.0.0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a4c607f4ecf4773b2e1574975671b3a00f1acc0f94312122d0367b2dd47ea34f", size = 10826419, upload-time = "2026-12-27T10:07:40.754Z" },
+    { url = "https://files.pythonhosted.org/packages/d9/d5/7941ff1cb86ee8535e0f46869863df432966ea2da57976bb21977418f352/ldpc-3.0.0-cp315-cp315-win_amd64.whl", hash = "sha256:bbd01f771aad7a238c521943fd7cdec0987b94f132aa3755abfdfb3b09b95990", size = 7125457, upload-time = "2026-12-27T10:07:42.579Z" },
 ]
 
 [[package]]
@@ -1006,7 +1068,7 @@ version = "0.1.0"
 source = { git = "https://github.com/LennyDZ/LR-circuits.git?rev=1c4921d03834b088d803c28ac1f18a2369c2b7e0#1c4921d03834b088d803c28ac1f18a2369c2b7e0" }
 dependencies = [
     { name = "bposd" },
-    { name = "ldpc" },
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" } },
     { name = "numpy" },
     { name = "scipy" },
     { name = "stim" },
@@ -1270,10 +1332,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy" },
-    { name = "python-dateutil" },
-    { name = "pytz" },
-    { name = "tzdata" },
+    { name = "numpy", marker = "python_full_version >= '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "python-dateutil", marker = "python_full_version >= '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "pytz", marker = "python_full_version >= '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "tzdata", marker = "python_full_version >= '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/33/01/d40b85317f86cf08d853a4f495195c73815fdf205eef3993821720274518/pandas-2.3.3.tar.gz", hash = "sha256:e05e1af93b977f7eafa636d043f9f94c7ee3ac81af99c13508215942e64c993b", size = 4495223, upload-time = "2025-09-29T23:34:51.853Z" }
 wheels = [
@@ -1322,9 +1384,9 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy" },
-    { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
+    { name = "numpy", marker = "python_full_version < '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "python-dateutil", marker = "python_full_version < '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "tzdata", marker = "(python_full_version < '3.14' and sys_platform == 'emscripten') or (python_full_version < '3.14' and sys_platform == 'win32') or (sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr') or (sys_platform == 'emscripten' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr') or (sys_platform == 'win32' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f8/87/4341c6252d1c47b08768c3d25ac487362bf403f0313ddae4a2a26c9b1b4c/pandas-3.0.3.tar.gz", hash = "sha256:696a4a00a2a2a35d4e5deb3fc946641b96c944f02230e4f76137fe35d806c4fc", size = 4651414, upload-time = "2026-05-11T18:54:29.21Z" }
 wheels = [
@@ -1392,7 +1454,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess" },
+    { name = "ptyprocess", marker = "(sys_platform != 'emscripten' and sys_platform != 'win32') or (sys_platform == 'emscripten' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr') or (sys_platform == 'win32' and extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
@@ -1721,7 +1783,7 @@ name = "pytest"
 version = "9.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -1801,7 +1863,7 @@ name = "pyzmq"
 version = "27.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "implementation_name == 'pypy'" },
+    { name = "cffi", marker = "implementation_name == 'pypy' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/04/0b/3c9baedbdf613ecaa7aa07027780b8867f57b6293b6ee50de316c9f3222b/pyzmq-27.1.0.tar.gz", hash = "sha256:ac0765e3d44455adb6ddbf4417dcce460fc40a05978c08efdf2948072f6db540", size = 281750, upload-time = "2025-09-08T23:10:18.157Z" }
 wheels = [
@@ -1845,7 +1907,8 @@ version = "0.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "beautifulsoup4" },
-    { name = "ldpc" },
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-4-epic-lr'" },
+    { name = "ldpc", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-4-epic-ldpc3' or extra != 'group-4-epic-lr'" },
     { name = "numpy" },
     { name = "requests" },
     { name = "scipy" },
@@ -1886,7 +1949,8 @@ dependencies = [
     { name = "cvxpy" },
     { name = "diskcache" },
     { name = "galois" },
-    { name = "ldpc" },
+    { name = "ldpc", version = "2.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-4-epic-lr'" },
+    { name = "ldpc", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-4-epic-ldpc3' or extra != 'group-4-epic-lr'" },
     { name = "networkx" },
     { name = "numpy" },
     { name = "platformdirs" },
@@ -2159,7 +2223,7 @@ name = "tqdm"
 version = "4.67.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "(sys_platform == 'win32' and extra == 'group-4-epic-lr') or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/09/a9/6ba95a270c6f1fbcd8dac228323f2777d886cb206987444e4bce66338dd4/tqdm-4.67.3.tar.gz", hash = "sha256:7d825f03f89244ef73f1d4ce193cb1774a8179fd96f31d7e1dcde62092b960bb", size = 169598, upload-time = "2026-02-03T17:35:53.048Z" }
 wheels = [
@@ -2231,8 +2295,8 @@ dependencies = [
     { name = "matplotlib" },
     { name = "networkx" },
     { name = "numpy" },
-    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14'" },
-    { name = "pandas", version = "3.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14'" },
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "pandas", version = "3.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.14' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
     { name = "requests" },
     { name = "scipy" },
     { name = "xopen" },
@@ -2247,8 +2311,8 @@ name = "xopen"
 version = "2.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "isal", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "zlib-ng", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "isal", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
+    { name = "zlib-ng", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'x86_64' or (extra == 'extra-4-epic-ldpc3' and extra == 'group-4-epic-lr')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/47/01/0abf3e42bb1bf15ce24e4b235b1274e0c3c9ba8e3bbf2300b6323e6f50c1/xopen-2.0.2.tar.gz", hash = "sha256:f19d83de470f5a81725df0140180ec71d198311a1d7dad48f5467b4ad5df6154", size = 32224, upload-time = "2024-06-12T05:19:11.513Z" }
 wheels = [
