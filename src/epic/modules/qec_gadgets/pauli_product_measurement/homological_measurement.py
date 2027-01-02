@@ -41,6 +41,8 @@ class HomologicalMeasurement(PPM):
 
     Ref: DOI: 10.1103/PhysRevX.15.021088
 
+    It measures the product of any number of logical operators, all X or all Z.
+
     The ancilla system is built with a random search (``delta0``, Algorithm 2 of
     the paper), so the gadget takes a ``seed``:
 
@@ -176,28 +178,26 @@ class HomologicalMeasurement(PPM):
         """
         if rng is None:
             rng = np.random.default_rng(0)
-        # v is any matrix whose rows form a basis of v^T*f_0 | v in ker(H_d^T)
-        v_in_ker = m2a.kernel(H_d.T).toarray()  # type: ignore
-        vT_f0 = (v_in_ker @ f0) % 2
-
-        col_basis = m2a.row_basis(vT_f0.T).astype(np.int8)  # type: ignore
-        mV = col_basis.T
-        # reduced row echelon form v
-        mV, _, _, tc = m2a.reduced_row_echelon(mV)
-        mV = (mV @ tc.T) % 2
-        mV, rank_v, _, pivot_cols = m2a.row_echelon(mV)
-        pivot_cols = np.asarray(pivot_cols[:rank_v], dtype=int)
+        # V of Algorithm 2: its rows span {v^T f0 | v in ker(H_d^T)}. Such a v is a set of
+        # dual checks that multiply to the identity on the codes. In the merged code they
+        # multiply to the ancilla cycle v^T f0, so this cycle is a stabilizer whatever
+        # delta0 is, and delta0 only has to add the cycles that are not in V.
+        # V = 0 if the checks are independent.
+        v_in_ker = m2a.nullspace(H_d.T).toarray()  # type: ignore
+        mV, pivot_cols = (v_in_ker @ f0 % 2).astype(np.uint8), []
+        if len(mV) > 0:  # ldpc 2 does not take a matrix without rows
+            mV, _, _, pivot_cols = m2a.row_echelon(mV, full=True)
 
         # define W over GF(2) so that ker(W) = im(delta1)
-        left_null_basis = m2a.nullspace(delta1.copy().T)
-        mW = left_null_basis  # type: ignore
+        mW = m2a.nullspace(delta1.T).toarray()  # type: ignore
+        if len(mW) == 0:  # the ancilla has no cycle
+            return mW.astype(np.int8)
 
         if not np.allclose(mW @ delta1 % 2, 0):
             raise ValueError("mW @ delta1 % 2 != 0")
 
         # Normalize W (row echelon + zero row removal) before trying row-mixing.
-        mW, _, _, tc = m2a.reduced_row_echelon(mW)
-        mW = (mW @ tc.T) % 2
+        mW = m2a.row_echelon(mW, full=True)[0]
         mW = mW[~np.all(mW == 0, axis=1)]
         mW_base = mW.copy()
 
@@ -208,8 +208,7 @@ class HomologicalMeasurement(PPM):
                 if mW_mixed[row_index, pivot_col]:  # type: ignore
                     mW_mixed[row_index] = (mW_mixed[row_index] + mV[pivot_row_index]) % 2  # type: ignore
 
-        mW_mixed, _, _, tc = m2a.reduced_row_echelon(mW_mixed)
-        mW_mixed = (mW_mixed @ tc.T) % 2
+        mW_mixed = m2a.row_echelon(mW_mixed, full=True)[0]
         mW_mixed = mW_mixed[~np.all(mW_mixed == 0, axis=1)]
 
         if np.allclose(mW_mixed @ delta1 % 2, 0):
@@ -217,8 +216,8 @@ class HomologicalMeasurement(PPM):
         else:
             mW = mW_base
 
-        if mW.shape[0] == 0 and mV.shape[0] == 0:
-            return np.empty((0, 0), dtype=np.int8)
+        if len(mW) == 0:  # every cycle is already a product of checks
+            return mW.astype(np.int8)
 
         def rnd_invertible_matrix(rows, cols, max_attempts=100):
             for _ in range(max_attempts):
@@ -345,11 +344,12 @@ class HomologicalMeasurement(PPM):
         n = len(base_system.variable_nodes)  # type: ignore
 
         # Build f1, f0* and delta1* by removing columns and rows according to eq.49
+        # Support of the product: a qubit shared by two of the operators cancels out.
         idx_in_supp = set()
         for lop in logical_operators:
             for tn in lop.target_nodes:
                 if tn in indexed_var_nodes:
-                    idx_in_supp.add(indexed_var_nodes[tn])
+                    idx_in_supp ^= {indexed_var_nodes[tn]}
 
         eq49_matrix = np.block([[h_d, np.eye(nz)], [np.eye(n), np.zeros((n, nz))]])
 
@@ -526,11 +526,6 @@ class HomologicalMeasurement(PPM):
             for lq in logical_qubits
         ]
 
-        anticommuting_lop = [
-            lq.logical_z if ptype == PauliChar.X else lq.logical_x
-            for lq in logical_qubits
-        ]
-
         ancilla_system, connecting_edges = self._build_cone_code(
             codes, lop_involved, ptype, rng=self._rng()  # type: ignore
         )
@@ -570,6 +565,11 @@ class HomologicalMeasurement(PPM):
             tag=f"hm_init_ancilla_{self.tag or 'untagged'}",
         )
 
+        # Steps 2 and 3 of the paper's protocol (Sec. III): measure once the new ptype
+        # checks, whose product is the outcome, and all the dual checks, which the merge
+        # extends. The codes' own ptype checks do not change and wait for step 4.
+        # Step 4 (cone_syndrome) repeats all the checks: the outcome is then measured
+        # objective_distance + 1 times, which helps when measurements are noisy.
         ptype_anc_syd = ExtractSyndrome(
             target=TannerGraph(
                 variable_nodes=cone_system.variable_nodes,
@@ -661,23 +661,29 @@ class HomologicalMeasurement(PPM):
             )
         ]
 
-        correction = self._find_correction(
-            cone_system, ancilla_system, anticommuting_lop
-        )
-
-        lop_update = LogicalOperatorUpdate(
-            new_correction={
-                Measurement(
-                    n.id,
-                    parent_gadget_id=self.id,
-                    parent_primitive_id=ancilla_readout.id,
-                )
-                for n in correction
-            },
-        )
+        # The logical operators of the other type each need their own correction. This
+        # includes logical qubits that are not measured: they can cross the product too.
+        dual_lops = [
+            lq.logical_z if ptype == PauliChar.X else lq.logical_x
+            for lq in {q.id: q for code in codes for q in code.logical_qubits}.values()
+        ]
+        corrections = self._find_corrections(cone_system, ancilla_system, dual_lops)
+        lop_updates = {
+            lop.id: LogicalOperatorUpdate(
+                new_correction={
+                    Measurement(
+                        n.id,
+                        parent_gadget_id=self.id,
+                        parent_primitive_id=ancilla_readout.id,
+                    )
+                    for n in correction
+                },
+            )
+            for lop, correction in zip(dual_lops, corrections)
+        }
 
         return (
-            {anticommuting_lop[0].id: lop_update},
+            lop_updates,
             observable,
             primitives,
             qubits_used,

@@ -35,5 +35,6 @@ Any researcher can easily create their own gadgets, primitives, or codes accordi
 - [How to create a QEC Gadget](qec_gadget.md)
 - [How to create custom implementation of a QEC primitive](qec_primitives.md)
 - [Reproducible compilation](reproducibility.md): the `reproducible` compiler option, seeds, and what they cost
+- [Homological measurement](homological_measurement.md): how the ancilla readout corrects the logical operators, in linear algebra and as an animation
 
 More details on how the compilation process, memory management, frame tracking, and the rest of the core logic work are described in [this guide](core_logic.md) and in the arXiv paper associated with the initial version of this project.

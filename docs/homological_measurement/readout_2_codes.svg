@@ -1,0 +1,127 @@
+<!-- AI-generated with Claude Code, from animation.html -->
+<svg viewBox="-340 -164 680 308" aria-label="Ancilla graph between 2 surface code patches" xmlns="http://www.w3.org/2000/svg" width="680" height="308">
+<rect x="-340" y="-164" width="680" height="308" rx="14" fill="#f4f2ec"/>
+<path d="M-187.0 92.0Q-211.0 136.0 -235.0 92.0Z" fill="rgb(207, 226, 242)"/>
+<polygon points="-187.0 92.0 -235.0 92.0 -235.0 0.0 -187.0 0.0" fill="rgb(247, 211, 223)"/>
+<polygon points="-235.0 92.0 -283.0 92.0 -283.0 0.0 -235.0 0.0" fill="rgb(207, 226, 242)"/>
+<path d="M-283.0 92.0Q-327.0 46.0 -283.0 0.0Z" fill="rgb(247, 211, 223)"/>
+<path d="M-187.0 0.0Q-143.0 -46.0 -187.0 -92.0Z" fill="rgb(247, 211, 223)"/>
+<polygon points="-187.0 0.0 -235.0 0.0 -235.0 -92.0 -187.0 -92.0" fill="rgb(207, 226, 242)"/>
+<polygon points="-235.0 0.0 -283.0 0.0 -283.0 -92.0 -235.0 -92.0" fill="rgb(247, 211, 223)"/>
+<path d="M-235.0 -92.0Q-259.0 -136.0 -283.0 -92.0Z" fill="rgb(207, 226, 242)"/>
+<path d="M-187.0 92.0L-187.0 -92.0" fill="none" stroke="rgb(21, 101, 168)" stroke-width="7" stroke-linecap="round"/>
+<path d="M-187.0 92.0L-283.0 92.0" fill="none" stroke="rgb(201, 32, 95)" stroke-width="7" stroke-linecap="round"/>
+<circle r="5.5" cx="-187" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-235" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-283" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-187" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-235" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-283" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-187" cy="-92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-235" cy="-92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="-283" cy="-92" fill="rgb(21, 24, 29)"/>
+<text x="-325.0" y="0.0" fill="rgb(21, 24, 29)" font-size="26" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">A</text>
+<text x="-309.0" y="92.0" fill="rgb(201, 32, 95)" font-size="21" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">X̄<tspan font-size="14" dy="5" fill="rgb(201, 32, 95)" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">A</tspan>
+</text>
+<text x="-187.0" y="-142.6" fill="rgb(21, 101, 168)" font-size="21" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">Z̄<tspan font-size="14" dy="5" fill="rgb(21, 101, 168)" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">A</tspan>
+</text>
+<path d="M187.0 92.0Q211.0 136.0 235.0 92.0Z" fill="rgb(207, 226, 242)"/>
+<polygon points="187.0 92.0 235.0 92.0 235.0 0.0 187.0 0.0" fill="rgb(247, 211, 223)"/>
+<polygon points="235.0 92.0 283.0 92.0 283.0 0.0 235.0 0.0" fill="rgb(207, 226, 242)"/>
+<path d="M283.0 92.0Q327.0 46.0 283.0 0.0Z" fill="rgb(247, 211, 223)"/>
+<path d="M187.0 0.0Q143.0 -46.0 187.0 -92.0Z" fill="rgb(247, 211, 223)"/>
+<polygon points="187.0 0.0 235.0 0.0 235.0 -92.0 187.0 -92.0" fill="rgb(207, 226, 242)"/>
+<polygon points="235.0 0.0 283.0 0.0 283.0 -92.0 235.0 -92.0" fill="rgb(247, 211, 223)"/>
+<path d="M235.0 -92.0Q259.0 -136.0 283.0 -92.0Z" fill="rgb(207, 226, 242)"/>
+<path d="M187.0 92.0L187.0 -92.0" fill="none" stroke="rgb(21, 101, 168)" stroke-width="7" stroke-linecap="round"/>
+<path d="M187.0 92.0L283.0 92.0" fill="none" stroke="rgb(201, 32, 95)" stroke-width="7" stroke-linecap="round"/>
+<circle r="5.5" cx="187" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="235" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="283" cy="92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="187" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="235" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="283" cy="0" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="187" cy="-92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="235" cy="-92" fill="rgb(21, 24, 29)"/>
+<circle r="5.5" cx="283" cy="-92" fill="rgb(21, 24, 29)"/>
+<text x="325.0" y="0.0" fill="rgb(21, 24, 29)" font-size="26" font-weight="800" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">B</text>
+<text x="309.0" y="92.0" fill="rgb(201, 32, 95)" font-size="21" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">X̄<tspan font-size="14" dy="5" fill="rgb(201, 32, 95)" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">B</tspan>
+</text>
+<text x="187.0" y="-142.6" fill="rgb(21, 101, 168)" font-size="21" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">Z̄<tspan font-size="14" dy="5" fill="rgb(21, 101, 168)" font-weight="400" text-anchor="middle" dominant-baseline="central" font-family="STIX Two Text, Georgia, serif">B</tspan>
+</text>
+<g>
+<path d="M-135.0 92.0L-187.0 92.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+<path d="M-135.0 0.0L-187.0 0.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+<path d="M-135.0 -92.0L-187.0 -92.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+<path d="M135.0 92.0L187.0 92.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+<path d="M135.0 0.0L187.0 0.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+<path d="M135.0 -92.0L187.0 -92.0" fill="rgb(0, 0, 0)" stroke="rgb(21, 101, 168)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2, 5"/>
+</g>
+<g>
+<path d="M-135.0 92.0Q-136.7 46.0 -135.0 0.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M-135.0 0.0Q-131.1 -46.0 -135.0 -92.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M135.0 92.0Q122.3 46.0 135.0 0.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M135.0 0.0Q128.4 -46.0 135.0 -92.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M-135.0 92.0Q0.0 82.2 135.0 92.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M-135.0 -92.0Q0.0 -87.9 135.0 -92.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M-135.0 92.0Q1.3 1.9 135.0 -92.0" fill="none" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<path d="M-135.0 92.0Q0.0 82.2 135.0 92.0" fill="none" stroke="rgb(201, 32, 95)" stroke-width="8" stroke-linecap="round"/>
+<g>
+<circle r="13" cx="-135.8" cy="45.9" fill="rgb(201, 32, 95)" stroke="rgb(201, 32, 95)" stroke-width="2"/>
+<text x="-135.8" y="46.9" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">−1</text>
+</g>
+<g>
+<circle r="13" cx="-133" cy="-46" fill="rgb(201, 32, 95)" stroke="rgb(201, 32, 95)" stroke-width="2"/>
+<text x="-133" y="-45" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">−1</text>
+</g>
+<g>
+<circle r="13" cx="128.7" cy="46.3" fill="rgb(255, 255, 255)" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<text x="128.7" y="47.3" fill="rgb(21, 24, 29)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">+1</text>
+</g>
+<g>
+<circle r="13" cx="131.7" cy="-45.5" fill="rgb(201, 32, 95)" stroke="rgb(201, 32, 95)" stroke-width="2"/>
+<text x="131.7" y="-44.5" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">−1</text>
+</g>
+<g>
+<circle r="13" cx="-26.3" cy="87.3" fill="rgb(201, 32, 95)" stroke="rgb(201, 32, 95)" stroke-width="3.5"/>
+<text x="-26.3" y="88.3" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">−1</text>
+</g>
+<g>
+<circle r="13" cx="-66" cy="-90.4" fill="rgb(255, 255, 255)" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<text x="-66" y="-89.4" fill="rgb(21, 24, 29)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">+1</text>
+</g>
+<g>
+<circle r="13" cx="8.7" cy="-4.6" fill="rgb(255, 255, 255)" stroke="rgb(91, 98, 108)" stroke-width="2"/>
+<text x="8.7" y="-3.5999999999999996" fill="rgb(21, 24, 29)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">+1</text>
+</g>
+</g>
+<g>
+<g>
+<rect x="-149" y="80" width="28" height="24" rx="4" fill="rgb(255, 255, 255)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="-135" y="93" fill="rgb(21, 101, 168)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">A1</text>
+</g>
+<rect x="-155" y="74" width="40" height="36" rx="8" fill="none" stroke="rgb(201, 32, 95)" stroke-width="3.5"/>
+<g>
+<rect x="-149" y="-12" width="28" height="24" rx="4" fill="rgb(21, 101, 168)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="-135" y="1" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">A2</text>
+</g>
+<g>
+<rect x="-149" y="-104" width="28" height="24" rx="4" fill="rgb(255, 255, 255)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="-135" y="-91" fill="rgb(21, 101, 168)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">A3</text>
+</g>
+<g>
+<rect x="121" y="80" width="28" height="24" rx="4" fill="rgb(21, 101, 168)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="135" y="93" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">B1</text>
+</g>
+<rect x="115" y="74" width="40" height="36" rx="8" fill="none" stroke="rgb(201, 32, 95)" stroke-width="3.5"/>
+<g>
+<rect x="121" y="-12" width="28" height="24" rx="4" fill="rgb(21, 101, 168)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="135" y="1" fill="rgb(255, 255, 255)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">B2</text>
+</g>
+<g>
+<rect x="121" y="-104" width="28" height="24" rx="4" fill="rgb(255, 255, 255)" stroke="rgb(21, 101, 168)" stroke-width="2.5"/>
+<text x="135" y="-91" fill="rgb(21, 101, 168)" font-size="13" font-weight="600" text-anchor="middle" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">B3</text>
+</g>
+</g>
+<text x="-133" y="122" fill="rgb(21, 24, 29)" font-size="13" font-weight="600" text-anchor="end" dominant-baseline="central" font-family="Helvetica, Arial, sans-serif">reference</text>
+</svg>
