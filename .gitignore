@@ -15,6 +15,8 @@ wheels/
 docs/example_notebooks/cnot_benchmark_result/visual/*
 
 *.npz
+# Seeds of the HGP codes, shipped with the package
+!src/epic/modules/stabilizers_codes/data/hgp/*.npz
 
 # Tool caches
 .pytest_cache/

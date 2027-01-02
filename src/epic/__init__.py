@@ -47,6 +47,7 @@ from .core.qec_object import (
 )
 from .modules import (
     CSSCode,
+    HGP,
     HomologicalMeasurement,
     InitCode,
     NaiveLogicalMeasurement,
@@ -78,6 +79,7 @@ __all__ = [
     "Detector",
     "FreeCode",
     "GraphAlgorithm",
+    "HGP",
     "HomologicalMeasurement",
     "InitCode",
     "LogicGadget",

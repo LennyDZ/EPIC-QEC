@@ -69,9 +69,11 @@ def HGP(H1, H2, tilted=False):
 
 def get_canonical_basis(h1, h2, is_tilted=False):
     h1t, h2t = h1.copy().T, h2.copy().T
-    Hx, Hz = HGP(h1, h2, tilted=is_tilted)
-    n = Hx.shape[1]
-    num_qubits = Hx.shape[1]
+    r1, n1 = h1.shape
+    r2, n2 = h2.shape
+    n = n1 * n2
+    if not is_tilted:
+        n += r1 * r2
 
     K1, F1 = find_stl_basis(h1)
     K2, F2 = find_stl_basis(h2)

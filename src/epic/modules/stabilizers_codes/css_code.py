@@ -191,7 +191,7 @@ class CSSCode(StabilizerCode):
             edges=set(edges),
         )
 
-        return cls(
+        code = cls(
             n=n,
             k=k,
             d=d,
@@ -200,3 +200,5 @@ class CSSCode(StabilizerCode):
             logical_qubits=logical_qubits_list,
             validate_algebraic_properties=False,
         )
+        code._warn_if_logical_operators_unpaired()
+        return code
