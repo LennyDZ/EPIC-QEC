@@ -7,6 +7,7 @@ from .qec_gadgets import (
     ReadoutCode,
 )
 from .qec_primitives import (
+    HGPExtraction,
     NaiveReadout,
     RSCSyndromeExtraction,
     SimpleGateApplication,
@@ -25,6 +26,7 @@ from .stabilizers_codes import (
 __all__ = [
     "CSSCode",
     "HGP",
+    "HGPExtraction",
     "HomologicalMeasurement",
     "InitCode",
     "NaiveLogicalMeasurement",

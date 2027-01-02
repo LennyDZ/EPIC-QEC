@@ -2,10 +2,12 @@ from importlib.resources import files
 from typing import Dict, List, Tuple
 
 import numpy as np
+from ldpc import mod2
 
 from .css_code import CSSCode
 from .utils.hgp_canonical_basis_util import HGP as hypergraph_product
 from .utils.hgp_canonical_basis_util import get_canonical_basis
+from .utils.hgp_reduction_util import reduce_hgp
 
 _SEED_DIRECTORY = files("epic.modules.stabilizers_codes") / "data" / "hgp"
 
@@ -22,10 +24,18 @@ class HGP(CSSCode):
     coordinates and its checks at odd ones. Two repetition codes give the layout
     of ``SurfaceCode``.
 
+    With ``reduced=True``, qubits of the r1 x r2 sector are removed by merging checks
+    [2]. This keeps k, d and the logical operators, but the checks get heavier: the
+    [[58,16,3]] code becomes [[49,16,3]] with checks of weight 12 instead of 7, and the
+    surface code becomes the rotated one. The order of the CNOTs then matters: use
+    ``HGPExtraction`` to keep the distance in the syndrome extraction circuit.
+
     [1] J.-P. Tillich and G. Zémor, "Quantum LDPC codes with positive rate and minimum
     distance proportional to the square root of the blocklength", IEEE Transactions on
     Information Theory 60(2), 1193-1202 (2014), doi:10.1109/TIT.2013.2292061,
     arXiv:0903.0566.
+    [2] A. Pabla, Y.-X. Wang and Y. Hong, "Spatial overhead reduction for 2D hypergraph
+    product codes" (2026), arXiv:2605.11318.
     """
 
     @staticmethod
@@ -66,6 +76,8 @@ class HGP(CSSCode):
         code_name: str = "hgp",
         system_coordinate: Tuple[int, int] = (0, 0),
         distance: int | None = None,
+        reduced: bool = False,
+        max_check_weight: int | None = None,
     ) -> "HGP":
         """Construct the hypergraph product of two classical codes.
 
@@ -82,23 +94,41 @@ class HGP(CSSCode):
         system_coordinate : Tuple[int, int], optional
             Position of the patch, appended to the coordinates of all its nodes.
         distance : int, optional
-            Distance of the code, if you know it. It is never computed: by default,
-            ``code.d`` is the weight of the lightest logical operator of the basis, which
-            is only an upper bound.
+            Distance of the code, if you know it (``reduced`` does not change it). It is
+            never computed: by default, ``code.d`` is the weight of the lightest logical
+            operator of the basis, which is only an upper bound.
+        reduced : bool, optional
+            Remove as many qubits as possible (see the class docstring). Both seeds
+            must have full rank.
+        max_check_weight : int, optional
+            Largest check weight allowed in a reduced code. Defaults to 2 (w - 1), with
+            w the largest check weight of the full code.
         """
         h1 = cls._as_seed(h1)
         h2 = h1 if h2 is None else cls._as_seed(h2)
 
-        hx, hz = hypergraph_product(h1, h2)
-        logical_qubits = [
-            (x.astype(int).tolist(), z.astype(int).tolist())
-            for x, z in get_canonical_basis(h1, h2).values()
-        ]
-        if not logical_qubits:
+        if max_check_weight is not None and not reduced:
+            raise ValueError("max_check_weight only applies to reduced=True.")
+
+        basis = get_canonical_basis(h1, h2)
+        if not basis:
             raise ValueError("The product of these seeds encodes no logical qubit.")
         var_coordinate, check_coordinate = cls._build_coordinates(
             h1, h2, system_coordinate
         )
+        if reduced:
+            if any(mod2.rank(h.astype(np.uint8)) < len(h) for h in (h1, h2)):
+                raise ValueError("Only seeds of full rank give a reduced code.")
+            hx, hz, qubits, checks = reduce_hgp(h1, h2, max_check_weight)
+            var_coordinate = {i: var_coordinate[q] for i, q in enumerate(qubits)}
+            check_coordinate = {i: check_coordinate[c] for i, c in enumerate(checks)}
+        else:
+            hx, hz = hypergraph_product(h1, h2)
+            qubits = np.arange(hx.shape[1])
+        logical_qubits = [
+            (x[qubits].astype(int).tolist(), z[qubits].astype(int).tolist())
+            for x, z in basis.values()
+        ]
 
         code = cls.from_css_pcm(
             code_name=code_name,
@@ -156,8 +186,14 @@ class HGP(CSSCode):
         d: int,
         code_name: str = "hgp",
         system_coordinate: Tuple[int, int] = (0, 0),
+        reduced: bool = False,
+        max_check_weight: int | None = None,
     ) -> "HGP":
-        """Construct a shipped [[n, k, d]] code (see ``available_parameters``)."""
+        """Construct a shipped [[n, k, d]] code (see ``available_parameters``).
+
+        With ``reduced=True``, n is the size before the reduction. The other parameters
+        are those of ``from_seeds``.
+        """
         h1, h2 = cls.load_seeds(n, k, d)
         return cls.from_seeds(
             h1,
@@ -165,4 +201,6 @@ class HGP(CSSCode):
             code_name=code_name,
             system_coordinate=system_coordinate,
             distance=d,
+            reduced=reduced,
+            max_check_weight=max_check_weight,
         )

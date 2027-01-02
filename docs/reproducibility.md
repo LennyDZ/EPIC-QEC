@@ -39,6 +39,7 @@ Sorting happens only at the choice points listed above. The data structures keep
 | `TannerGraph.parity_check_matrix` | Rows/columns in creation order, i.e. **the order of the input matrices** | O(k log k), cached per graph | always on: column *j* is qubit *j* as given |
 | `QuantumMemory` | Lowest free qubit index first, via a min-heap | O(log n) per qubit | `set.pop()`, O(1) |
 | `ZXColoringExtraction` | Edges colored in (check qubit, data qubit) index order | O(E log E) per primitive | edges in set order |
+| `HGPExtraction` | Checks and edges taken in qubit index order | O(E log E) per primitive | same as reproducible |
 | `HomologicalMeasurement` | δ0 search seeded (see [Seeds](#seeds)) | none | fresh entropy unless `seed` is set |
 | `CompiledExperiment.to_stim_program` | Same-time instructions, targets in an instruction, and detectors written in a canonical order | O(L log L) for L instructions | insertion order |
 
