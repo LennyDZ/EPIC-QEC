@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Homological measurement corrections</title>
+<meta name="claude:search" content="An animated, step-by-step explainer of the homological measurement of a product of logical Z operators on two, three or four distance-3 surface codes. Play or step through it to see the ancilla graph, the new checks, how each X correction is solved as a route on the graph, and what the ancilla readout says. Switch the number of codes, pick a product of logical X operators, and redraw the outcomes.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111418);--ink:light-dark(#15181d,#eef0f2);--soft:light-dark(#5b626c,#a3abb5);--line:light-dark(#d9dce0,#333a43);--stage:light-dark(#f4f2ec,#191e24);
+--z:light-dark(#1565a8,#6db7f2);--zt:light-dark(#cfe2f2,#1f3d57);--x:light-dark(#c9205f,#ff7aa8);--xt:light-dark(#f7d3df,#55263a);--on:light-dark(#fff,#111418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:22px max(16px,2.5vw) 40px}
+#ai{order:3;flex-basis:100%}header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;justify-content:space-between;margin-bottom:16px}
+h1{font-size:clamp(25px,3.2vw,36px);line-height:1.08;font-weight:800;margin:0;max-width:22em;text-wrap:balance}
+h2{font-size:23px;line-height:1.15;font-weight:800;margin:2px 0 8px;text-wrap:balance}
+p{margin:0 0 10px;max-width:64ch}
+button{font:600 16px/1 Overpass,system-ui,sans-serif;min-height:44px;padding:4px 16px 0;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}button:focus-visible{outline:3px solid var(--z);outline-offset:2px}
+button[aria-pressed=true],#play{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.35;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid{display:grid;gap:18px 28px;grid-template-columns:minmax(0,1fr)}
+#stage{background:var(--stage);border-radius:14px;padding:6px}
+#stage svg{display:block;width:100%;max-height:56vh}
+#bar{display:flex;gap:4px;margin:12px 0 10px}
+#bar button{flex:1;min-height:26px;padding:0;border:0;background:none;border-radius:4px}
+#bar button::before{content:"";display:block;height:6px;border-radius:3px;background:var(--line)}
+#bar button.past::before{background:var(--soft)}#bar button.now::before{background:var(--x)}
+.when{color:var(--soft);font-size:14.5px;margin:0}
+.m{font-family:"STIX Two Text",Georgia,serif;font-size:1.08em;white-space:nowrap}.m sub{font-size:.68em;line-height:0}
+#text{min-height:330px}
+.sum{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:4px 0 12px;font-weight:600;font-size:15px}
+.ck,.an{display:inline-grid;place-items:center;height:28px;padding:2px 6px 0;font-size:14px;line-height:1}
+.ck{border:2px solid var(--z);border-radius:4px;color:var(--z);background:var(--bg)}.ck.far{background:var(--z);color:var(--on)}
+.an{border-radius:14px;border:2px solid var(--x);min-width:28px;color:var(--x);background:var(--bg)}.an.neg{background:var(--x);color:var(--on)}
+table{border-collapse:collapse;margin:4px 0 12px;font-size:15px}td,th{padding:5px 14px 5px 0;text-align:left;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th{font-weight:600;color:var(--soft);font-size:14px;line-height:1.2;vertical-align:bottom}
+.lin{border-top:1px solid var(--line);padding-top:10px;margin:14px 0}.lin b.h{display:block;font-size:14.5px;color:var(--soft);font-weight:600;margin-bottom:2px}.lin .m{display:block;white-space:normal;line-height:1.55}.lin .m sub,.lin .m sup{font-size:.68em;line-height:0}
+.neg1{color:var(--x);font-weight:600}
+#matrix svg{display:block;width:100%;max-width:440px;margin:4px 0 12px}
+footer{border-top:1px solid var(--line);margin-top:26px;padding-top:14px;color:var(--soft);font-size:14.5px}footer p{max-width:90ch}
+@media(min-width:960px){.grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#stage svg{max-height:74vh}}
+/* stage */
+svg text{font-family:Overpass,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;fill:var(--ink)}
+svg .math{font-family:"STIX Two Text",Georgia,serif;font-size:21px}
+.t{transition:opacity .6s,stroke .4s,fill .4s,stroke-width .4s}
+.fx{fill:var(--xt)}.fz{fill:var(--zt)}.dq{fill:var(--ink)}
+.zl{stroke:var(--z);stroke-width:7;stroke-linecap:round;fill:none}.xl{stroke:var(--x);stroke-width:7;stroke-linecap:round;fill:none}
+.leg{stroke:var(--z);stroke-width:2.5;stroke-dasharray:2 5;stroke-linecap:round}
+.ext{stroke:var(--x);stroke-width:1.5;stroke-dasharray:2 4;fill:none}
+.ed{stroke:var(--soft);stroke-width:2;fill:none}
+.rt{stroke:var(--x);stroke-width:8;fill:none;stroke-linecap:round;stroke-dasharray:1.02;stroke-dashoffset:1.02}
+.rt.go{stroke-dashoffset:0;transition:stroke-dashoffset .55s linear}
+.old{stroke:var(--x);stroke-width:4;fill:none;opacity:0;stroke-dasharray:5 7}.old.show{opacity:.6}
+.dot circle{fill:var(--bg);stroke:var(--soft);stroke-width:2}.dot text{font-size:13px;font-weight:600}
+.dot.in circle{stroke:var(--x);stroke-width:3.5}.dot.neg circle{fill:var(--x);stroke:var(--x)}.dot.neg text{fill:var(--on)}
+.dot.big text{font-size:19px;font-weight:800}
+.chk rect{fill:var(--bg);stroke:var(--z);stroke-width:2.5}.chk text{font-size:13px;font-weight:600;fill:var(--z)}
+.chk.far rect{fill:var(--z)}.chk.far text{fill:var(--on)}
+.ring{fill:none;stroke:var(--x);stroke-width:3.5;opacity:0}.ring.show{opacity:1}
+.ref{font-size:13px!important;font-weight:600;opacity:0}.ref.show{opacity:1}
+@media(prefers-reduced-motion:reduce){.t,.rt.go{transition:none!important}}
+</style></head><body><main>
+<header><h1>Measuring a product of logical Z operators, and what the ancilla readout corrects</h1><p class="when" id="ai">AI-generated with Claude Code: text, figures and animation.</p>
+<div class="row" role="group" aria-label="Number of surface codes" id="codes"><button id="m2">2 codes</button><button id="m3">3 codes</button><button id="m4">4 codes</button></div></header>
+<div class="grid"><section><div id="stage"></div><div id="bar" role="group" aria-label="Steps"></div>
+<div class="row"><button id="play">Play</button><button id="back">Back</button><button id="next">Next</button><span class="when" id="count"></span></div></section>
+<section><div id="text" aria-live="polite"></div>
+<div id="pick" hidden><p class="when" style="margin-bottom:6px">Product of logical X operators to follow</p><div class="row" id="chips" style="margin-bottom:10px"></div></div>
+<div class="row" id="acts" hidden><button id="roll">New random outcomes</button><button id="alt">Another route</button></div></section></div>
+<footer><p>The graphs, checks, loops and corrections are the ones EPIC-QEC's HomologicalMeasurement returns for distance-3 rotated surface codes. Ancilla qubit 4 here is <code>av_4</code> in the code. The gadget's <code>seed</code> only changes which loops are used as checks, not the graph or the corrections. The derivation behind each step is in <code>docs/homological_measurement.md</code>.</p>
+<p>The outcomes are drawn for a noiseless run that starts with every patch in the logical plus state. With noise, the repeated rounds and the loop checks let the decoder catch wrong ancilla outcomes before they spoil the correction.</p></footer>
+</main>
+<script>
+{
+const DATA={"patch":{"data":[[0,0],[0,2],[0,4],[2,0],[2,2],[2,4],[4,0],[4,2],[4,4]],"checks":[[[-1,1],"Z",[[0,0],[0,2]]],[[1,1],"X",[[0,0],[0,2],[2,0],[2,2]]],[[1,3],"Z",[[0,2],[0,4],[2,2],[2,4]]],[[1,5],"X",[[0,4],[2,4]]],[[3,-1],"X",[[2,0],[4,0]]],[[3,1],"Z",[[2,0],[2,2],[4,0],[4,2]]],[[3,3],"X",[[2,2],[2,4],[4,2],[4,4]]],[[5,3],"Z",[[4,2],[4,4]]]]},"2":{"vertices":[{"block":0,"coord":[0,0]},{"block":0,"coord":[2,0]},{"block":0,"coord":[4,0]},{"block":1,"coord":[0,0]},{"block":1,"coord":[2,0]},{"block":1,"coord":[4,0]}],"edges":[[0,1],[1,2],[3,4],[4,5],[0,3],[2,5],[0,5]],"edgeXcheck":[{"block":0,"coord":[1,1]},{"block":0,"coord":[3,-1]},{"block":1,"coord":[1,1]},{"block":1,"coord":[3,-1]},null,null,null],"cycles":[[0,1,5,6],[2,3,4,6]],"s":[[0],[3]],"y":[[],[4]],"sides":"LR","V":[[-135.0,92],[-135.0,0],[-135.0,-92],[135.0,92],[135.0,0],[135.0,-92]],"C":[[-136.7,46.0],[-131.1,-46.0],[122.3,46.0],[128.4,-46.0],[0.0,82.2],[0.0,-87.9],[1.3,1.9]],"Q":[[-135.8,45.9],[-133.0,-46.0],[128.7,46.3],[131.7,-45.5],[-26.3,87.3],[-66.0,-90.4],[8.7,-4.6]]},"3":{"vertices":[{"block":0,"coord":[0,0]},{"block":0,"coord":[2,0]},{"block":0,"coord":[4,0]},{"block":1,"coord":[0,0]},{"block":1,"coord":[2,0]},{"block":1,"coord":[4,0]},{"block":2,"coord":[0,0]},{"block":2,"coord":[2,0]},{"block":2,"coord":[4,0]}],"edges":[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[0,3],[2,6],[5,8],[0,4],[3,6],[1,5],[0,2]],"edgeXcheck":[{"block":0,"coord":[1,1]},{"block":0,"coord":[3,-1]},{"block":1,"coord":[1,1]},{"block":1,"coord":[3,-1]},{"block":2,"coord":[1,1]},{"block":2,"coord":[3,-1]},null,null,null,null,null,null,null],"cycles":[[0,4,5,7,8,11,12],[1,4,5,7,8,11],[2,7,9,10,12],[3,4,5,7,8,9,12],[6,7,10,12]],"s":[[0],[3],[6]],"y":[[],[6],[0,1,7]],"sides":"LBR","V":[[-150,92],[-150,0],[-150,-92],[-92,150],[0,150],[92,150],[150,92],[150,0],[150,-92]],"C":[[-127.6,46.0],[-131.0,-46.0],[-46.0,131.5],[46.0,130.3],[123.7,46.0],[130.2,-46.0],[-92.0,92.0],[2.6,-4.3],[49.0,11.7],[-52.0,61.6],[12.5,52.3],[-15.2,52.7],[-54.2,0.0]],"Q":[[-138.8,46.4],[-140.5,-45.4],[-45.5,140.8],[46.9,140.2],[136.9,46.7],[140.1,-45.1],[-106.6,106.5],[-29.9,-21.1],[87.2,12.1],[-59.7,92.9],[55.6,81.2],[-13.3,69.4],[-104.2,-19.4]]},"4":{"vertices":[{"block":0,"coord":[0,0]},{"block":0,"coord":[2,0]},{"block":0,"coord":[4,0]},{"block":1,"coord":[0,0]},{"block":1,"coord":[2,0]},{"block":1,"coord":[4,0]},{"block":2,"coord":[0,0]},{"block":2,"coord":[2,0]},{"block":2,"coord":[4,0]},{"block":3,"coord":[0,0]},{"block":3,"coord":[2,0]},{"block":3,"coord":[4,0]}],"edges":[[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[9,10],[10,11],[0,3],[2,6],[5,9],[8,11],[0,11],[2,9],[1,10],[3,6],[0,4],[5,7],[1,8],[2,3]],"edgeXcheck":[{"block":0,"coord":[1,1]},{"block":0,"coord":[3,-1]},{"block":1,"coord":[1,1]},{"block":1,"coord":[3,-1]},{"block":2,"coord":[1,1]},{"block":2,"coord":[3,-1]},{"block":3,"coord":[1,1]},{"block":3,"coord":[3,-1]},null,null,null,null,null,null,null,null,null,null,null,null],"cycles":[[0,11,12,18],[1,8,11,12,18,19],[2,8,16],[3,8,10,13,16,19],[4,10,13,15,17,19],[5,8,10,11,12,13,17,19],[6,8,11,12,13,14,18,19],[7,11,14,18],[9,15,19]],"s":[[0],[3],[6],[9]],"y":[[],[8],[0,1,9],[2,3,8,10]],"sides":"LBTR","V":[[-150,92],[-150,0],[-150,-92],[-92,150],[0,150],[92,150],[-92,-150],[0,-150],[92,-150],[150,92],[150,0],[150,-92]],"C":[[-131.0,46.0],[-133.4,-46.0],[-46.0,130.3],[46.0,127.7],[-46.0,-114.2],[46.0,-129.8],[124.2,46.0],[122.4,-46.0],[-150.0,150.0],[-155.7,-155.7],[91.7,91.7],[90.8,-90.8],[-1.5,-2.4],[17.4,-28.4],[0.0,62.4],[-12.0,0.0],[-47.1,48.8],[54.8,-2.7],[-21.0,-62.0],[-57.3,13.7]],"Q":[[-140.5,45.7],[-141.7,-44.6],[-46.1,140.1],[48.1,138.9],[-46.2,-132.1],[44.1,-139.9],[137.1,44.8],[136.2,-46.5],[-135.8,135.3],[-137.3,-139.4],[106.7,106.0],[106.6,-105.3],[-7.7,3.0],[-84.4,-64.3],[33.8,29.6],[-52.0,-2.0],[-43.6,94.1],[34.4,-51.6],[-20.0,-71.6],[-96.7,-3.9]]}};
+const $=i=>document.getElementById(i),L="ABCD",O={L:[-1,0],R:[1,0],T:[0,-1],B:[0,1]};
+const st={m:2,i:0,sel:new Set([0,1]),play:0,alt:0};
+let D,STEPS,timer;
+const X=j=>`<span class="m">X̄<sub>${L[j]}</sub></span>`,Zs=()=>`<span class="m">${[...L.slice(0,st.m)].map(c=>`Z̄<sub>${c}</sub>`).join("")}</span>`;
+const Xs=()=>[...st.sel].sort().map(X).join(""),ck=v=>L[v/3|0]+(v%3+1),sg=b=>b?"−1":"+1",sgn=b=>`<span class="${b?"neg1":""}">${sg(b)}</span>`;
+const y_=j=>`<span class="m"><i>y</i><sub>${L[j]}</sub></span>`,set=a=>a.length?"{"+a.join(", ")+"}":"∅ (no ancilla qubit)",par=a=>a.reduce((p,e)=>p^st.a[e],0),xor=(a,b)=>{const s=new Set(a);b.forEach(e=>s.has(e)?s.delete(e):s.add(e));return[...s]};
+const cross=j=>D.s[j][0];
+
+function roll(){const S=D.vertices.map(()=>Math.random()<.5?1:0);st.raw=D.s.map(s=>S[s[0]]);st.a=D.edges.map(([u,v])=>S[u]^S[v]);st.far=S.map(s=>s^S[0]);st.z=D.vertices.map(()=>Math.random()<.5?1:0)}
+// Walk a set of ancilla qubits as routes: [[check, ancilla, check, ...], ...]
+function routes(es,starts){const left=new Set(es),out=[];for(const s of starts){let v=s,r=[v],e;while((e=[...left].find(e=>D.edges[e].includes(v)))!==undefined){left.delete(e);v=D.edges[e][0]===v?D.edges[e][1]:D.edges[e][0];r.push(e,v)}if(r.length>1)out.push(r)}return out}
+function bfs(a,b,ban){const from={[a]:null},q=[a];while(q.length){const v=q.shift();if(v===b)break;D.edges.forEach((e,i)=>{if(ban.has(i)||!e.includes(v))return;const w=e[0]===v?e[1]:e[0];if(!(w in from)){from[w]=[v,i];q.push(w)}})}if(!(b in from))return null;const es=[];for(let v=b;from[v];v=from[v][0])es.push(from[v][1]);return es}
+function baseRoute(){return[...st.sel].reduce((a,j)=>xor(a,D.y[j]),[])}
+function curRoute(){const base=baseRoute();if(!st.alt||st.sel.size%2||!st.sel.size)return base;const c=[...st.sel].sort().map(cross),rs=routes(base,c),opts=[];
+  rs.forEach((r,k)=>{for(let i=1;i<r.length;i+=2){const p=bfs(r[0],r[r.length-1],new Set([r[i]]));if(p){const n=rs.flatMap((q,l)=>l===k?[]:q.filter((_,t)=>t%2)),f=xor(n,p),key=[...f].sort((a,b)=>a-b).join();if(!opts.some(o=>o.key===key))opts.push({key,f})}}});
+  return opts.length?opts[(st.alt-1)%opts.length].f:base}
+
+function pos(b,x,y){const v0=D.V[3*b],v1=D.V[3*b+1],o=O[D.sides[b]],d=52+y*24;return[v0[0]+(v1[0]-v0[0])*x/2+o[0]*d,v0[1]+(v1[1]-v0[1])*x/2+o[1]*d]}
+const P=p=>p.map(v=>v.toFixed(1)).join(" ");
+function build(){const R=352,box={2:[-340,-164,680,308],3:[-R,-164,2*R,164+R],4:[-R,-R,2*R,2*R]}[st.m];let h="";
+  for(let b=0;b<st.m;b++){const o=O[D.sides[b]];
+    for(const[c,t,sup]of DATA.patch.checks){const k=t==="X"?"fx":"fz";if(sup.length===4)h+=`<polygon class="${k}" points="${[0,1,3,2].map(i=>P(pos(b,...sup[i]))).join(" ")}"/>`;
+      else{const p=pos(b,...sup[0]),q=pos(b,...sup[1]),mx=[(p[0]+q[0])/2,(p[1]+q[1])/2],e=pos(b,...c),n=Math.hypot(e[0]-mx[0],e[1]-mx[1]);h+=`<path class="${k}" d="M${P(p)}Q${P(mx.map((v,i)=>v+(e[i]-v)/n*44))} ${P(q)}Z"/>`}}
+    h+=`<path class="zl t" d="M${P(pos(b,0,0))}L${P(pos(b,4,0))}"/><path class="xl t" data-x="${b}" d="M${P(pos(b,0,0))}L${P(pos(b,0,4))}"/>`;
+    for(const q of DATA.patch.data)h+=`<circle class="dq" r="5.5" cx="${pos(b,...q)[0]}" cy="${pos(b,...q)[1]}"/>`;
+    const at=(p,s,c,a="")=>`<text class="${c}" x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" ${a}>${s}</text>`,sub=(a)=>`${a}<tspan font-size="14" dy="5">${L[b]}</tspan>`,out=(x,y,d)=>pos(b,x,y).map((v,i)=>v+o[i]*d);
+    h+=at(out(2,4,42),L[b],"","style=\"font-size:26px;font-weight:800\"")+at(out(0,4,26),sub("X̄"),"math t",`data-x="${b}" style="fill:var(--x)"`)+at(pos(b,5.1,0),sub("Z̄"),"math","style=\"fill:var(--z)\"")}
+  h+=`<g id="gl" class="t">`+D.V.map((v,i)=>`<path class="leg" d="M${P(v)}L${P(pos(i/3|0,D.vertices[i].coord[0],0))}"/>`).join("")+`</g>`;
+  h+=`<g id="gx" class="t">`+D.edgeXcheck.map((c,i)=>c?`<path class="ext" d="M${P(D.Q[i])}L${P(pos(c.block,...c.coord))}"/>`:"").join("")+`</g>`;
+  const d=D.edges.map(([u,v],i)=>`M${P(D.V[u])}Q${P(D.C[i])} ${P(D.V[v])}`),r=D.edges.map(([u,v],i)=>`M${P(D.V[v])}Q${P(D.C[i])} ${P(D.V[u])}`);
+  h+=`<g id="ge" class="t">`+d.map(p=>`<path class="ed" d="${p}"/>`).join("")+d.map((p,i)=>`<path class="old" id="o${i}" d="${p}"/>`).join("")+d.map((p,i)=>`<path class="rt" id="r${i}" pathLength="1" d="${p}" data-f="${p}" data-b="${r[i]}"/>`).join("")+D.Q.map((q,i)=>`<g class="dot" id="d${i}"><circle r="13" cx="${q[0]}" cy="${q[1]}"/><text x="${q[0]}" y="${q[1]+1}"></text></g>`).join("")+`</g>`;
+  h+=`<g id="gv" class="t">`+D.V.map((v,i)=>`<g class="chk" id="v${i}"><rect x="${v[0]-14}" y="${v[1]-12}" width="28" height="24" rx="4"/><text x="${v[0]}" y="${v[1]+1}"></text></g><rect class="ring t" id="k${i}" x="${v[0]-20}" y="${v[1]-18}" width="40" height="36" rx="8"/>`).join("")+`</g>`;
+  const o=O[D.sides[0]],v=D.V[0];h+=`<text class="ref t" id="ref" x="${v[0]+2}" y="${v[1]+(v[1]>0?30:-30)}" style="text-anchor:end">reference</text>`;
+  $("stage").innerHTML=`<svg viewBox="${box.join(" ")}" role="img" aria-label="Ancilla graph between ${st.m} surface code patches">${h}</svg>`}
+
+function matrix(j){const nv=D.V.length,ne=D.edges.length,w=17,x0=34,y=new Set(D.y[j]),t=D.vertices.map((_,v)=>(D.s[j].includes(v)?1:0)^(D.s[j].length%2&&v===0?1:0)),H=20+nv*w,W=x0+ne*w+44;let h="";
+  for(const e of y)h+=`<rect x="${x0+e*w}" y="18" width="${w}" height="${nv*w}" fill="var(--xt)"/>`;
+  for(let e=0;e<ne;e++)h+=`<text x="${x0+e*w+w/2}" y="9" style="font-size:10.5px;${y.has(e)?"font-weight:800;fill:var(--x)":"fill:var(--soft)"}">${e}</text>`;
+  for(let v=0;v<nv;v++){const cy=18+v*w+w/2;h+=`<text x="14" y="${cy}" style="font-size:12px;fill:var(--z);font-weight:600">${ck(v)}</text><path d="M${x0} ${18+v*w}H${x0+ne*w}" stroke="var(--line)" stroke-width=".7"/>`;
+    D.edges.forEach((e,i)=>{if(e.includes(v))h+=`<circle cx="${x0+i*w+w/2}" cy="${cy}" r="4" fill="${y.has(i)?"var(--x)":"var(--soft)"}"/>`});
+    h+=`<text x="${x0+ne*w+24}" y="${cy}" style="font-size:13px;${t[v]?"font-weight:800;fill:var(--x)":"fill:var(--soft)"}">${t[v]}</text>`}
+  return`<div id="matrix"><svg viewBox="0 0 ${W} ${H}" style="max-width:${Math.min(440,W*1.25)}px" role="img" aria-label="Checks by ancilla qubits, with the chosen columns marked"><text x="${x0+ne*w+24}" y="9" style="font-size:10.5px;fill:var(--soft)">odd?</text>${h}</svg></div>`}
+function chain(r){return`<div class="sum">`+r.map((n,i)=>i%2?`<span class="an ${st.a[n]?"neg":""}">${sg(st.a[n])}</span>`:`<span class="ck ${st.far[n]?"far":""}">${ck(n)}</span>`).join("")+`</div>`}
+const oddMsg=()=>st.sel.size?`<p>${Xs()} is a product of ${st.sel.size===1?"one operator":"an odd number of operators"}. It anticommutes with ${Zs()}, so the measurement destroys its value and no readout brings it back.</p><p>The graph says the same: routes have two ends, and an odd number of crossings cannot be paired up. Pick an even number of operators.</p>`:`<p>Pick two${st.m>3?" or four":""} operators to follow.</p>`;
+
+// Formal statement of each step, in the notation of docs/homological_measurement.md
+const T="<sup>T</sup>",d1="δ<sub>1</sub>",f1="f<sub>1</sub>",one="<b>1</b>",b_=(n,s)=>`<i>${n}</i><sub>${s}</sub>`,add=(n,js)=>js.map(j=>b_(n,L[j])).join(" + ");
+function formal(s){const all=[...Array(st.m).keys()],js=[...st.sel].sort(),n=D.edges.length,w=D.V.length,ev=js.length&&js.length%2===0;
+  const R={codes:()=>[`<i>z</i> = ${add("z",all)}, H<sub>X</sub><i>z</i> = 0`,`⟨${b_("x","i")}, ${b_("z","j")}⟩ = 1 if <i>i</i> = <i>j</i>, otherwise 0`],
+   anc:()=>[`${d1}: ${n} × ${w}, a row per ancilla qubit, a column per new check`,`ker ${d1} = {0, ${one}}, dim ker ${d1}${T} = ${n} − ${w} + 1 = ${D.cycles.length}`],
+   chk:()=>[`new checks = [ ${f1}${T} | ${d1}${T} ]`,`${one}${T}${d1}${T} = 0, so ${one}${T}[ ${f1}${T} | ${d1}${T} ] = [ <i>z</i>${T} | 0 ]`],
+   crs:()=>[`${b_("s","j")} = ${f1}${T}${b_("x","j")}`,`${one}${T}${b_("s","j")} = ⟨<i>z</i>, ${b_("x","j")}⟩ = 1`],
+   sol:()=>[`${d1}${T}${b_("y",L[s.j])} = ${b_("s",L[s.j])} + ${b_("e","A1")}`,`solvable, because ${one}${T}(${b_("s",L[s.j])} + ${b_("e","A1")}) = 0`],
+   cmb:()=>ev?[`<i>x</i> = ${add("x",js)}, <i>y</i> = ${add("y",js)}`,`${f1}${T}<i>x</i> + ${d1}${T}<i>y</i> = 0`]:js.length?[`<i>x</i> = ${add("x",js)}, ${one}${T}${f1}${T}<i>x</i> = 1`,`no <i>y</i> solves ${d1}${T}<i>y</i> = ${f1}${T}<i>x</i>`]:[],
+   rd:()=>[`outcomes <i>m</i> = ${d1}<i>g</i>, with <i>g</i> = 1 on the filled checks, ${b_("g","A1")} = 0`,`⟨<i>m</i>, ${b_("y","j")}⟩ = <i>g</i>${T}${d1}${T}${b_("y","j")} = ⟨<i>g</i>, ${b_("s","j")}⟩`],
+   fix:()=>ev?[`<i>x</i> = ${add("x",js)}, <i>y</i> = ${add("y",js)}`,`X(<i>x</i>) after = (−1)<sup>⟨<i>m</i>, <i>y</i>⟩</sup> X(<i>x</i>) before`]:[]}[s.k]();
+  return R.length?`<div class="lin"><b class="h">In linear algebra, modulo 2</b>${R.map(l=>`<span class="m">${l}</span>`).join("")}</div>`:""}
+
+function steps(){const n=D.edges.length,nv=D.V.length,nl=D.cycles.length,s=[
+ {k:"codes",w:"Before the merge",t:()=>`<h2>Measure ${Zs()} without reading each factor</h2><p>Each patch is a distance-3 surface code. Its logical Z runs along the three qubits facing the centre, in blue. Its logical X, in pink, crosses that row in one qubit.</p><p>Every patch starts in the logical plus state, so every ${X(0).replace("A","j")} is +1. The measurement must give the sign of ${Zs()} and leave us able to say what the products of two${st.m>3?" or four":""} <span class="m">X̄</span> became.</p>`},
+ {k:"anc",w:"Ancilla reset",t:()=>`<h2>${n} ancilla qubits start in |+⟩</h2><p>Each numbered circle is an ancilla qubit. Each box will be a new Z check, one per data qubit of the blue rows. An ancilla qubit sits on the line between the two checks it takes part in.</p><p>After the reset, X on any ancilla qubit is +1. So multiplying a logical operator by X on some ancilla qubits <b>does not change its value yet</b>. The correction rests on this.</p><p>The graph has ${nl} independent loops. X around each one is a check, also +1.</p>`},
+ {k:"chk",w:"Merge: first round of the merged code",t:()=>{const r=st.z.reduce((a,b)=>a^b,0);return`<h2>The ${nv} new checks give the result</h2><p>Each box measures Z on its data qubit times Z on the ancilla qubits it touches. One outcome alone is random.</p><p>In the product of all ${nv}, each ancilla qubit appears twice and cancels. Only the blue rows are left:</p><p>${Zs()} = product of the ${nv} outcomes = <b>${sgn(r)}</b></p><p>The thin pink lines are the patches' own X checks. They take in an ancilla qubit so that they still commute with the new checks.</p>`}},
+ {k:"crs",w:"What the merge does to the logical X operators",t:()=>`<h2>Each <span class="m">X̄</span> clashes with one new check</h2><p>${X(0)} shares a single qubit with check A1, so the two anticommute. Measuring A1 randomises the sign of ${X(0)}. The same happens to ${[...Array(st.m-1)].map((_,j)=>X(j+1)).join(", ")} at ${[...Array(st.m-1)].map((_,j)=>ck(cross(j+1))).join(", ")}.</p><p>To keep track of the sign, attach X on some ancilla qubits to each <span class="m">X̄</span> so that the clash disappears. Finding those qubits is the whole computation.</p>`}];
+ for(let j=0;j<st.m;j++)s.push({k:"sol",j,w:"Solved once, when the gadget is compiled",t:()=>{const y=D.y[j],c=ck(cross(j));return`<h2>Correction of ${X(j)}</h2>`+(y.length?`<p>${X(j)} clashes with one check, ${c}. Every ancilla qubit touches two checks, so no set of them can fix a single one. Add the reference check A1, the same for all operators.</p><p>Solve: <b>which columns add up to ${c} and A1</b>, modulo 2?</p>${matrix(j)}<p>${y_(j)} = <b>${set(y)}</b>. On the graph it is a route from ${c} to A1: each check on the way is touched twice, and only the two ends are touched once.</p>`:`<p>${X(j)} clashes with one check, ${c}. Every ancilla qubit touches two checks, so a set of them always changes an even number of checks. A single one cannot be fixed.</p><p>So the code adds a <b>reference check</b>, A1, the same for all operators. Here the clash already is A1, and A1 + A1 cancels: nothing is left to solve.</p>${matrix(j)}<p>${y_(j)} = <b>${set(y)}</b></p>`)}});
+ const r_=()=>routes(curRoute(),[...st.sel].sort().map(cross));
+ s.push({k:"cmb",w:"Why the reference check is harmless",t:()=>{if(st.sel.size%2||!st.sel.size)return`<h2>No correction for this product</h2>`+oddMsg();const js=[...st.sel].sort(),r=r_();return`<h2>In ${Xs()} the reference cancels</h2><p>${js.map(y_).join(" + ")} = <b>${set([...baseRoute()].sort((a,b)=>a-b))}</b></p><p>A1 was added ${js.length} times, so it drops out. What is left ${r.length>1?"are routes":"is a route"} joining ${r.map(q=>`${ck(q[0])} and ${ck(q[q.length-1])}`).join(", then ")}, where the operators cross the new checks.</p><p>${Xs()} times X on ${r.length>1?"these routes":"this route"} meets every new check in an even number of qubits. It commutes with all of them, so <b>its value goes through the merge unchanged</b>. And it started equal to ${Xs()}, because the ancilla was in |+⟩.</p>`}});
+ s.push({k:"rd",w:"End of the merge: every ancilla qubit is measured in X",t:()=>{const odd=st.sel.size%2||!st.sel.size;const head=`<h2>An outcome of −1 means the two checks are on opposite sides</h2><p>The outcomes look random but are not free. They split the checks in two sides: −1 between a filled and an empty check, +1 between two alike. Empty means the side of A1.</p><p>It is as if the data qubits under the filled checks had received a Z. An <span class="m">X̄</span> flips when its crossing is one of them.</p>`;
+   if(odd)return head+oddMsg();const r=r_(),p=par(curRoute());return head+`<p>Follow the route${r.length>1?"s":""} for ${Xs()}:</p>${r.map(chain).join("")}<p>Product: <b>${sgn(p)}</b>. ${r.length>1?(p?"An odd number of the operators flipped, so the product flipped.":"An even number of the operators flipped, so the product did not."):(p?"The two ends are on opposite sides, so exactly one of the operators flipped.":"The two ends are on the same side, so both operators flipped or neither did.")}</p><p>${st.alt?"The dashed route is the one the code returned. Both give the same product, because together they close loops, and X around a loop is +1.":"Any other route gives the same product. Try one."}</p>`}});
+ s.push({k:"fix",w:"Post-processing",t:()=>{const c=D.y.map(par),f=st.raw.map((r,j)=>r^c[j]);let h=`<h2>Multiply each <span class="m">X̄</span> by its ancilla outcomes</h2><table><tr><th></th><th>Read on<br>the patch</th><th>Ancilla outcomes</th><th>Corrected</th></tr>${D.y.map((y,j)=>`<tr><td>${X(j)}</td><td>${sgn(st.raw[j])}</td><td>${y.length?`${y.join(", ")}: ${sgn(c[j])}`:"none: +1"}</td><td><b>${sgn(f[j])}</b></td></tr>`).join("")}</table><p>The corrected values all agree, here on ${sg(f[0])}. That common sign is random: it says whether A1's side flipped, which the ancilla cannot tell. It is the value of a single <span class="m">X̄</span>, lost in the measurement.</p>`;
+   if(st.sel.size%2||!st.sel.size)return h+oddMsg();const js=[...st.sel],r=js.reduce((a,j)=>a^st.raw[j],0),p=js.reduce((a,j)=>a^c[j],0);
+   return h+`<p>It cancels in ${Xs()}: read ${sgn(r)}, ancilla ${sgn(p)}, corrected <b>${sgn(r^p)}</b>, the value before the merge. ${st.m-1===1?"This one product survives":`${st.m-1} independent products survive`}, out of ${st.m} logical X operators.</p>`}});
+ return s}
+
+function drawRoute(es,starts,delay){const rs=routes(es,starts),now=new Set(es);D.edges.forEach((_,i)=>{const e=$("r"+i);e.classList.remove("go");e.style.transitionDelay="0s";$("d"+i).classList.toggle("in",now.has(i))});$("stage").firstChild.getBoundingClientRect();
+  rs.forEach(r=>{for(let i=1,k=0;i<r.length;i+=2,k++){const e=$("r"+r[i]);e.setAttribute("d",D.edges[r[i]][0]===r[i-1]?e.dataset.f:e.dataset.b);e.style.transitionDelay=(delay+k*.5)+"s";e.classList.add("go")}})}
+let last="";
+function show(){const s=STEPS[st.i],k=s.k,late=["cmb","rd","fix"].includes(k),read=k==="rd"||k==="fix",ok=st.sel.size&&st.sel.size%2===0,op=(i,v)=>$(i).style.opacity=v;
+  op("ge",k==="codes"?.13:1);op("gv",k==="codes"?.13:k==="anc"?.4:1);op("gl",k==="codes"||k==="anc"?0:1);op("gx",k==="chk"?1:0);
+  document.querySelectorAll("[data-x]").forEach(e=>{const b=+e.dataset.x;e.style.opacity=k==="sol"?(b===s.j?1:.12):late?(st.sel.has(b)?1:.12):k==="codes"||k==="crs"?1:.25});
+  D.V.forEach((_,i)=>{const g=$("v"+i);g.classList.toggle("far",!!(read&&st.far[i])||!!(k==="chk"&&st.z[i]));g.lastChild.textContent=k==="chk"?sg(st.z[i]):ck(i);
+    $("k"+i).classList.toggle("show",k==="crs"?D.s.some(x=>x[0]===i):k==="sol"?i===cross(s.j)||i===0:late?[...st.sel].some(j=>cross(j)===i):false)});
+  $("ref").classList.toggle("show",k==="sol"||read);
+  D.edges.forEach((_,i)=>{const g=$("d"+i),t=g.lastChild;g.classList.toggle("neg",!!(read&&st.a[i]));t.textContent=read?sg(st.a[i]):i});
+  const es=k==="sol"?D.y[s.j]:k==="rd"?curRoute():(k==="cmb"||k==="fix")&&ok?baseRoute():[],use=k==="sol"||ok?es:[],key=[st.m,use,k==="sol"?s.j:"p"].join("|");
+  if(key!==last){drawRoute(use,k==="sol"?[cross(s.j)]:[...st.sel].sort().map(cross),k==="sol"?1.2:.2);last=key}
+  const old=k==="rd"&&st.alt&&ok?new Set(baseRoute().filter(e=>!es.includes(e))):new Set();D.edges.forEach((_,i)=>$("o"+i).classList.toggle("show",old.has(i)));
+  $("text").innerHTML=`<p class="when">${s.w}</p>`+s.t()+formal(s);$("pick").hidden=!late;$("acts").hidden=!(read||k==="chk");$("alt").hidden=k!=="rd"||!ok;
+  $("chips").innerHTML=[...Array(st.m)].map((_,j)=>`<button id="c${j}" aria-pressed="${st.sel.has(j)}"><span class="m">X̄<sub>${L[j]}</sub></span></button>`).join("");
+  $("bar").innerHTML=STEPS.map((_,i)=>`<button id="b${i}" class="${i<st.i?"past":i===st.i?"now":""}" aria-label="Step ${i+1}"></button>`).join("");
+  $("count").textContent=`Step ${st.i+1} of ${STEPS.length}`;$("back").disabled=!st.i;$("next").disabled=st.i===STEPS.length-1;$("play").textContent=st.play?"Pause":st.i===STEPS.length-1?"Replay":"Play";
+  for(const m of[2,3,4])$("m"+m).setAttribute("aria-pressed",m===st.m)}
+const SEC={codes:8,anc:10,chk:10,crs:9,sol:11,cmb:11,rd:14,fix:1};
+function tick(){clearTimeout(timer);if(!st.play)return;timer=setTimeout(()=>{st.i++;if(st.i>=STEPS.length-1){st.i=STEPS.length-1;st.play=0}show();tick()},SEC[STEPS[st.i].k]*1000)}
+function go(i){st.i=Math.max(0,Math.min(STEPS.length-1,i));show();tick()}
+function load(m){const key=STEPS?.[st.i];st.m=m;D=DATA[m];st.sel=new Set([0,m-1]);st.alt=0;roll();build();STEPS=steps();last="";const same=key?STEPS.findIndex(s=>s.k===key.k&&(s.j===undefined||s.j===Math.min(key.j,m-1))):0;go(Math.max(0,same))}
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const id=b.id;
+  if(/^m\d$/.test(id))load(+id[1]);else if(/^b\d+$/.test(id))go(+id.slice(1));else if(/^c\d$/.test(id)){const j=+id[1];st.sel.has(j)?st.sel.delete(j):st.sel.add(j);st.alt=0;show();tick();$(id).focus()}
+  else if(id==="next")go(st.i+1);else if(id==="back")go(st.i-1);else if(id==="roll"){roll();show();tick()}else if(id==="alt"){st.alt++;show();tick()}
+  else if(id==="play"){st.play=!st.play;if(st.play&&st.i===STEPS.length-1)st.i=0;show();tick()}});
+document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(st.i+1);else if(e.key==="ArrowLeft")go(st.i-1)});
+load(2);
+}
+</script></body></html>
